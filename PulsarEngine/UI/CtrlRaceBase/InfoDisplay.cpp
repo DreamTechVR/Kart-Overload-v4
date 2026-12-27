@@ -2,6 +2,7 @@
 #include <UI/CtrlRaceBase/InfoDisplay.hpp>
 #include <SlotExpansion/UI/ExpansionUIMisc.hpp>
 #include <SlotExpansion/CupsConfig.hpp>
+#include <Gamemodes/FreeRoam/FreeRoam.hpp>
 
 
 namespace Pulsar {
@@ -12,6 +13,7 @@ u32 CtrlRaceTrackInfoDisplay::lastCourse = -1;
 u32 CtrlRaceTrackInfoDisplay::Count() {
     const u32 gamemode = Racedata::sInstance->racesScenario.settings.gamemode;
     if((gamemode == MODE_GRAND_PRIX) || (gamemode == MODE_VS_RACE) || (gamemode == MODE_PUBLIC_VS) || (gamemode == MODE_PRIVATE_VS)) return 1;
+    if(FreeRoam::HasItems()) return 0; //MKWRO: Sunbreak Coast only borrows a track slot, whose name this would show
     const PulsarId winning = CupsConfig::sInstance->GetWinning();
     if(gamemode == MODE_TIME_TRIAL && winning != lastCourse) {
         lastCourse = winning;

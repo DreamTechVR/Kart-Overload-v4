@@ -19,6 +19,8 @@
 #include <Gamemodes/KO/KOMgr.hpp>
 #include <Gamemodes/KO/KOWinnerPage.hpp>
 #include <Settings/UI/SettingsPanel.hpp>
+#include <SlotExpansion/UI/ConsoleSelect.hpp>
+#include <MarioKartWii/GlobalFunctions.hpp>
 
 namespace Pulsar {
 namespace UI {
@@ -119,6 +121,8 @@ void ExpSection::CreatePulPages() {
         this->CreateAndInitPage(*this, PAGE_SELECT_STAGE_MGR);
     }
     if(this->Get<ExpFroom>() != nullptr) this->CreateAndInitPage(*this, PULPAGE_TEAMSELECT); //can also put it as part of the case froom of createandinitpage
+    //MKWRO: console filter menu, opened from offline TT/VS cup select
+    if(!this->hasAutoVote && this->Get<Pages::CupSelect>() != nullptr && !IsOnlineSection(this->sectionId)) this->CreateAndInitPage(*this, ConsoleSelect::id);
 }
 
 void ExpSection::CreateAndInitPage(ExpSection& self, u32 id) {
@@ -193,6 +197,9 @@ void ExpSection::CreateAndInitPage(ExpSection& self, u32 id) {
         case SettingsPanel::id:
             page = new SettingsPanel;
             break;
+        case ConsoleSelect::id:
+            page = new ConsoleSelect;
+            break;
         default:
             page = self.CreatePageById(initId);
 
@@ -253,6 +260,17 @@ void ExpSection::SetNextPage(u32 id, u32 animDirection) {
 kmCall(0x8062314c, ExpSection::SetNextPage);
 
 //Various Util funcs
+bool TryChangeImage(LayoutUIControl& control, const char* tplName) {
+    TPLPalettePtr tplRes = static_cast<TPLPalettePtr>(control.layout.resources->multiArcResourceAccessor.GetResource(lyt::res::RESOURCETYPE_TEXTURE, tplName));
+    if(tplRes == nullptr) return false;
+    static const char* panes[3] ={ "icon", "icon_light_01", "icon_light_02" };
+    for(int i = 0; i < 3; ++i) {
+        lyt::Pane* pane = control.layout.GetPaneByName(panes[i]);
+        if(pane != nullptr) pane->GetMaterial()->GetTexMapAry()->ReplaceImage(tplRes);
+    }
+    return true;
+}
+
 void ChangeImage(LayoutUIControl& control, const char* paneName, const char* tplName) {
     TPLPalettePtr tplRes = static_cast<TPLPalettePtr>(control.layout.resources->multiArcResourceAccessor.GetResource(lyt::res::RESOURCETYPE_TEXTURE, tplName));
     if(tplRes != nullptr) control.layout.GetPaneByName(paneName)->GetMaterial()->GetTexMapAry()->ReplaceImage(tplRes);

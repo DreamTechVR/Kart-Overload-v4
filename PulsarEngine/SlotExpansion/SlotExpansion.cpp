@@ -4,6 +4,7 @@
 #include <MarioKartWii/UI/Page/Other/Votes.hpp>
 #include <MarioKartWii/GlobalFunctions.hpp>
 #include <SlotExpansion/CupsConfig.hpp>
+#include <Gamemodes/FreeRoam/FreeRoam.hpp>
 
 namespace Pulsar {
 
@@ -59,6 +60,10 @@ kmCall(0x807e5da8, UpdateLastSelCup);
 
 //Loads correct file
 static void FormatTrackPath(char* path, u32 length, const char* format, const char* fileName) {
+    if (FreeRoam::IsSelectedOffline()) { //MKWRO: Free Roam zones are their own .szs in /FreeRoam, not tracks
+        snprintf(path, 0x80, "FreeRoam/%d/%s", FreeRoam::GetMap(), FreeRoam::GetZoneFile());
+        return;
+    }
     const CupsConfig* cupsConfig = CupsConfig::sInstance;
     PulsarId pulsarId = cupsConfig->GetWinning(); //fileName already set through racedata's courseId, which has been set to slot before
     if (IsBattle() || CupsConfig::IsReg(pulsarId)) snprintf(path, 0x80, format, fileName);
@@ -111,11 +116,14 @@ static void VSRaceRandomFix(SectionParams* params) { //properly randomizes track
     Random random;
     PulsarId id;
     bool isRepeat;
+    const bool isFiltered = cupsConfig->IsFilterActive(); //MKWRO: random order inside the console filter
+    const u32 filterCount = isFiltered ? cupsConfig->GetFilterCount() : 0;
     for (int i = 0; i < 32; ++i) {
         do {
-            id = cupsConfig->RandomizeTrack();
+            id = isFiltered ? cupsConfig->RandomizeFilteredTrack() : cupsConfig->RandomizeTrack();
             isRepeat = false;
-            for (int j = 0; j < i; ++j) {
+            const int firstOfRound = isFiltered ? i - (i % filterCount) : 0; //fewer tracks than races: no repeat until all were used
+            for (int j = firstOfRound; j < i; ++j) {
                 if (params->vsTracks[j] == id) {
                     isRepeat = true;
                     break;
@@ -148,6 +156,10 @@ static void VSRaceOrderedFix(SectionParams* params) {
     //const PulsarId initial = cupsConfig->winningCourse;
     PulsarCupId cupId = cupsConfig->lastSelectedCup;
     u32 idx = 0;
+    if (cupsConfig->IsFilterActive()) { //MKWRO: in order through the console filter, skipping the empty slots
+        const u32 start = CupsConfig::GetFilterIdx(cupId, rowIdx);
+        for (; idx < 32; ++idx) params->vsTracks[idx] = static_cast<CourseId>(cupsConfig->GetFilteredTrack(start + idx));
+    }
     while (idx < 32) {
         params->vsTracks[idx] = static_cast<CourseId>(cupsConfig->ConvertTrack_PulsarCupToTrack(cupId, rowIdx));
         ++idx;

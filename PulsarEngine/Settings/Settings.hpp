@@ -37,7 +37,6 @@ private:
     void AdjustSections();
     void SetSettingValue(Type type, u32 setting, u8 value);
     void SetUserSettingValue(UserType type, u32 setting, u8 value);
-    void AdjustSectionsSizes();
     Binary* CreateFromOld(const Binary* old);
     void Update() {
         Hook::Exec();

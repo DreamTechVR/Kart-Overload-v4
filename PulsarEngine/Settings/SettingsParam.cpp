@@ -8,11 +8,11 @@ namespace Pulsar {
 namespace Settings {
 
 u8 Params::radioCount[Params::pageCount] ={
-    3, 5, 3, 5, 2 //menu, race, host, OTT, KO
-    //Add user radio count here
+    3, 5, 3, 5, 2, //menu, race, host, OTT, KO
+    6 //MKWRO: Item Rain
 
 };
-u8 Params::scrollerCount[Params::pageCount] ={ 1, 1, 1, 0, 2 }; //menu, race, host, OTT, KO
+u8 Params::scrollerCount[Params::pageCount] ={ 1, 1, 1, 0, 2, 0 }; //menu, race, host, OTT, KO, Item Rain
 
 u8 Params::buttonsPerPagePerRow[Params::pageCount][Params::maxRadioCount] = //first row is PulsarSettingsType, 2nd is rowIdx of radio
 {
@@ -21,7 +21,7 @@ u8 Params::buttonsPerPagePerRow[Params::pageCount][Params::maxRadioCount] = //fi
     { 2, 4, 2, 0, 0, 0 }, //Host
     { 3, 3, 2, 2, 2, 0 }, //OTT
     { 2, 2, 0, 0, 0, 0 }, //KO
-    //{}, //User
+    { 4, 2, 2, 2, 2, 2 }, //MKWRO: Item Rain (frequency, harmful items, blue shells, bullets, megas, stars)
 };
 
 u8 Params::optionsPerPagePerScroller[Params::pageCount][Params::maxScrollerCount] =
@@ -31,7 +31,7 @@ u8 Params::optionsPerPagePerScroller[Params::pageCount][Params::maxScrollerCount
     { 7, 0, 0, 0, 0}, //Host
     { 0, 0, 0, 0, 0}, //OTT
     { 4, 4, 0, 0, 0}, //KO
-    //{}, //User
+    { 0, 0, 0, 0, 0}, //MKWRO: Item Rain
 };
 
 }//namespace Settings

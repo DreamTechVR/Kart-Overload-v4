@@ -22,6 +22,7 @@
 #include <Gamemodes/OnlineTT/OnlineTT.hpp>
 #include <Gamemodes/KO/KOMgr.hpp>
 #include <Settings/Settings.hpp>
+#include <Gamemodes/FreeRoam/FreeRoam.hpp>
 
 namespace Pulsar {
 
@@ -271,7 +272,7 @@ static void FixAfterDrift(Pages::Menu& menu, PageId id, PushButton& button) { //
         handler.toSendPacket.allowChangeComboStatus = Network::SELECT_COMBO_SELECTED;
         menu.EndStateAnimated(0, 0.0f);
     }
-    else menu.LoadNextPageById(id, button);
+    else FreeRoam::DriftSelectNext(menu, id, button); //MKWRO: Free Roam skips to the zone, else LoadNextPageById
 }
 kmCall(0x8084e698, FixAfterDrift);
 //kmCall(0x8084b7d4, FixAfterDrift);

@@ -133,7 +133,8 @@ enum ItemId {
     TRIPLE_RED_SHELL = 0x11,
     TRIPLE_BANANA = 0x12,
     UNKNOWN_0x13 = 0x13,
-    ITEM_NONE = 0x14
+    ITEM_NONE = 0x14,
+    BOWSER_SHELL = 0x15 //MKWRO new item slot, see Race/NewItems
 };
 
 

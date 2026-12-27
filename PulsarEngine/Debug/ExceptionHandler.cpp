@@ -120,10 +120,28 @@ static void WriteHeaderCrash(u16 error, const OS::Context* context, u32 dsisr, u
 kmCall(0x80023484, WriteHeaderCrash);
 
 
+static void WriteCrashFile(IO* io, OS::Thread* thread) {
+    alignas(0x20) ExceptionFile exception(thread->context);
+    exception.error = static_cast<OS::Error>(crashError);
+    char path[IOS::ipcMaxPath];
+    const System* system = System::sInstance;
+    snprintf(path, IOS::ipcMaxPath, "%s/Crash.pul", system->GetModFolder());
+    io->CreateAndOpen(path, IOS::MODE_READ_WRITE);
+    io->Overwrite(sizeof(ExceptionFile), &exception);
+    io->Close();
+}
+
 static void CreateCrashFile(s32 channel, KPAD::Status buff[], u32 count) {
 
     IO* io = IO::sInstance;;
     bool exit = false;
+    //MKWRO: write Crash.pul as soon as the crash screen is up, without waiting for A (Wii Remote input
+    //often doesn't update on this screen, so A may never arrive)
+    static bool written = false;
+    if(io != nullptr && !written && crashThread != nullptr) {
+        written = true;
+        WriteCrashFile(io, crashThread);
+    }
     if(io == nullptr) exit = true; //should always exist if the crash is after strap 
     else {
         KPAD::Read(channel, buff, count);
@@ -164,14 +182,7 @@ static void CreateCrashFile(s32 channel, KPAD::Status buff[], u32 count) {
             }
             */
 
-            alignas(0x20) ExceptionFile exception(thread->context);
-            exception.error = static_cast<OS::Error>(crashError);
-            char path[IOS::ipcMaxPath];
-            const System* system = System::sInstance;
-            snprintf(path, IOS::ipcMaxPath, "%s/Crash.pul", system->GetModFolder());
-            io->CreateAndOpen(path, IOS::MODE_READ_WRITE);
-            io->Overwrite(sizeof(ExceptionFile), &exception);
-            io->Close();
+            WriteCrashFile(io, thread);
         }
     }
     if(exit) LaunchSoftware();

@@ -5,6 +5,7 @@
 #include <MarioKartWii/Input/InputManager.hpp>
 #include <MarioKartWii/CourseMgr.hpp>
 #include <PulsarSystem.hpp>
+#include <Gamemodes/ItemRain/ItemRain.hpp>
 
 
 namespace Pulsar {
@@ -144,6 +145,18 @@ void ConditionalObjProperties(Item::ObjProperties* dest, const Item::ObjProperti
         dest->limit = 4;
         dest->canFallOnTheGround = true;
         dest->canFallOnTheGround2 = true;
+    }
+    //MKWRO Item Rain: every item can lie on the ground, and the rained item types get room for more on the track
+    if(ItemRain::IsActive()) {
+        dest->canFallOnTheGround = true;
+        dest->canFallOnTheGround2 = true;
+        const u32 idx = dest - Item::ObjProperties::objProperties;
+        switch(idx) {
+            case OBJ_GREEN_SHELL: case OBJ_RED_SHELL: case OBJ_BANANA: case OBJ_MUSHROOM: case OBJ_STAR:
+            case OBJ_FAKE_ITEM_BOX: case OBJ_MEGA_MUSHROOM: case OBJ_GOLDEN_MUSHROOM: case OBJ_BULLET_BILL:
+                if(dest->limit < 20) dest->limit = 20;
+                break;
+        }
     }
 }
 kmCall(0x80790bc4, ConditionalObjProperties);

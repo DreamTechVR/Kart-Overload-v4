@@ -51,7 +51,7 @@ void Mgr::Init(const u16* totalTrophyCount, const char* path/*, const char *curM
     else {
         alignas(0x20) BinaryHeader header;
         ret = io->Read(sizeof(BinaryHeader), &header) == sizeof(BinaryHeader);
-        if(header.magic != Binary::binMagic) ret = false;
+        if(header.magic != Binary::binMagic || header.fileSize < sizeof(BinaryHeader) || header.fileSize > 0x40000) ret = false;
         else {
             buffer = io->Alloc<Binary>(header.fileSize);
             io->Seek(0);
@@ -68,12 +68,7 @@ void Mgr::Init(const u16* totalTrophyCount, const char* path/*, const char *curM
         new(buffer) Binary(this->pulsarPageCount, this->userPageCount, trackCount);
     }
 
-    TrophiesHolder& trophies = buffer->GetSection<TrophiesHolder>();
-    for(int i = 0; i < 4; ++i) {
-        u32 curTotalCount = this->GetTotalTrophyCount(static_cast<TTMode>(i));
-        if(trophies.trophyCount[i] > curTotalCount) trophies.trophyCount[i] = curTotalCount;
-    }
-
+    //(trophy counts are clamped to the pack's total in AdjustSections, after the file has been checked)
     this->rawBin = buffer;
     this->AdjustSections();
     io->Overwrite(this->rawBin->header.fileSize, this->rawBin);
@@ -124,156 +119,98 @@ void Mgr::SetUserSettingValue(UserType type, u32 setting, u8 value) {
     pagesHolder.pages[type + pagesHolder.pulsarPageCount].settings[setting] = value;
 }
 
-void Mgr::AdjustSections() {
-
-    MiscParams& params = this->rawBin->GetSection<MiscParams>();
-    TrophiesHolder& trophiesHolder = this->rawBin->GetSection<TrophiesHolder>();
-
-    const CupsConfig* cupsConfig = CupsConfig::sInstance;
-    const u32 oldTrackCount = params.trackCount;
-    const u32 trackCount = cupsConfig->GetEffectiveTrackCount();
-
-    EGG::Heap* heap = System::sInstance->heap;
-    u16* missingCRCIndex = new (heap) u16[trackCount]; //24
-    memset(missingCRCIndex, 0xFFFF, sizeof(u16) * trackCount); //if it's 0xFFFF, it's missing
-    u16* toberemovedCRCIndex = new (heap) u16[oldTrackCount]; //24
-    memset(toberemovedCRCIndex, 0xFFFF, sizeof(u16) * oldTrackCount);
-
-    TrackTrophy* trophies = trophiesHolder.trophies;
-    for(int curNew = 0; curNew < trackCount; ++curNew) {
-        for(int curOld = 0; curOld < oldTrackCount; ++curOld) {
-            if(cupsConfig->GetCRC32(cupsConfig->ConvertTrack_IdxToPulsarId(curNew)) == trophies[curOld].crc32) {
-                missingCRCIndex[curNew] = curOld; //this new track crc32 is already in the file
-                break;
-            }
-        }
-    }
-
-    for(int curOld = 0; curOld < oldTrackCount; ++curOld) {
-        for(int curNew = 0; curNew < trackCount; ++curNew) {
-            if(trophies[curOld].crc32 == cupsConfig->GetCRC32(cupsConfig->ConvertTrack_IdxToPulsarId(curNew))) {
-                toberemovedCRCIndex[curOld] = curNew; //this old track still exists
-                break;
-            }
-        }
-    }
-
-    for(int curNew = 0; curNew < trackCount; ++curNew) {
-        if(missingCRCIndex[curNew] == 0xFFFF) {
-            for(int curOld = 0; curOld < oldTrackCount; ++curOld) {
-                if(toberemovedCRCIndex[curOld] == 0xFFFF) {
-                    missingCRCIndex[curNew] = curOld; //found a spot to put the missing track in, reset that spot and use it for the new track
-                    toberemovedCRCIndex[curOld] = 0;
-                    trophies[curOld].crc32 = cupsConfig->GetCRC32(cupsConfig->ConvertTrack_IdxToPulsarId(curNew));
-                    for(int mode = 0; mode < 4; ++mode) {
-                        if(trophies[curOld].hastrophy[mode] == true) {
-                            trophies[curOld].hastrophy[mode] = false;
-                            trophiesHolder.trophyCount[mode]--;
-                        }
-                    }
-
-                    break;
-                }
-            }
-        }
-    }
-    this->AdjustSectionsSizes();
-    if(oldTrackCount < trackCount) { //the surplus of tracks is simply put continuously at the end of the file, which has been resized to fit the additional tracks
-        trophies = this->rawBin->GetSection<TrophiesHolder>().trophies;
-        u32 idx = oldTrackCount;
-        for(int curNew = 0; curNew < trackCount; ++curNew) { //4032 4132
-            if(missingCRCIndex[curNew] == 0xFFFF) {
-                trophies[idx].crc32 = cupsConfig->GetCRC32(cupsConfig->ConvertTrack_IdxToPulsarId(curNew));
-                for(int mode = 0; mode < 4; ++mode) trophies[idx].hastrophy[mode] = false;
-
-                ++idx;
-            }
-        }
-        this->Save();
-    }
-    else if(oldTrackCount > trackCount) {
-        for(int curOld = 0; curOld < oldTrackCount; ++curOld) { //4032 4132
-            if(toberemovedCRCIndex[curOld] == 0xFFFF) {
-                for(int mode = 0; mode < 4; ++mode) {
-                    if(trophies[curOld].hastrophy[mode] == true) {
-                        trophies[curOld].hastrophy[mode] = false;
-                        trophiesHolder.trophyCount[mode]--;
-                    }
-                }
-            }
-        }
-    }
-    delete[](missingCRCIndex);
-    delete[](toberemovedCRCIndex);
+//MKWRO: rebuilds the settings binary for the current pack instead of resizing it in place.
+//The original in-place version could write more trophy entries than the resized section holds
+//(for example when the old file's trophy list did not line up with the new track list), which overwrote
+//the GP section header; the next resize then trusted that header's size and crashed at boot.
+//Every section of the old file is now checked before anything is copied from it.
+static const SectionHeader* GetValidSection(const BinaryHeader& header, u32 sectionIdx, u32 magic, u32 minSize) {
+    const void* bin = &header; //the header is at the start of the binary
+    if(header.sectionCount != 4 || sectionIdx >= header.sectionCount) return nullptr;
+    const u32 offset = header.offsets[sectionIdx];
+    if(offset < sizeof(BinaryHeader) || offset + sizeof(SectionHeader) > header.fileSize) return nullptr;
+    const SectionHeader* section = reinterpret_cast<const SectionHeader*>(ut::AddU32ToPtr(bin, offset));
+    if(section->magic != magic || section->size < minSize || offset + section->size > header.fileSize) return nullptr;
+    return section;
 }
 
-void Mgr::AdjustSectionsSizes() {
-
+void Mgr::AdjustSections() {
     Binary* oldBin = this->rawBin;
-    PagesHolder& srcPages = oldBin->GetSection<PagesHolder>();
-    MiscParams& srcParams = oldBin->GetSection<MiscParams>();
-    TrophiesHolder& srcTrophiesHolder = oldBin->GetSection<TrophiesHolder>();
-    GPSection& srcGp = oldBin->GetSection<GPSection>();
+    const CupsConfig* cupsConfig = CupsConfig::sInstance;
+    const u32 trackCount = cupsConfig->GetEffectiveTrackCount();
+    const u32 cupCount = trackCount / 4;
 
-    u32 newTrackCount = CupsConfig::sInstance->GetEffectiveTrackCount();
+    const u32 size = this->GetSettingsBinSize(trackCount);
+    Binary* bin = IO::sInstance->Alloc<Binary>(size);
+    memset(bin, 0, size);
+    new(bin) Binary(this->pulsarPageCount, this->userPageCount, trackCount);
 
-    s32 pulsarPageDiff =  this->pulsarPageCount - srcPages.pulsarPageCount;
-    s32 userPageDiff = this->userPageCount - srcPages.userPageCount;
+    //PAGES: keep every page both files have
+    const PagesHolder* oldPages = reinterpret_cast<const PagesHolder*>(
+        GetValidSection(oldBin->header, PagesHolder::index, PagesHolder::pageMagic, sizeof(SectionHeader) + 8));
+    if(oldPages != nullptr) {
+        const u32 oldPulsar = oldPages->pulsarPageCount;
+        const u32 oldUser = oldPages->userPageCount;
+        if(sizeof(SectionHeader) + 8 + sizeof(Page) * (oldPulsar + oldUser) <= oldPages->header.size) {
+            PagesHolder& pages = bin->GetSection<PagesHolder>();
+            const u32 pulsarCount = ut::Min(oldPulsar, this->pulsarPageCount);
+            const u32 userCount = ut::Min(oldUser, this->userPageCount);
+            memcpy(&pages.pages[0], &oldPages->pages[0], sizeof(Page) * pulsarCount);
+            memcpy(&pages.pages[this->pulsarPageCount], &oldPages->pages[oldPulsar], sizeof(Page) * userCount);
+        }
+    }
 
-    s32 trackDiff = newTrackCount - srcParams.trackCount;
-    s32 trophySizeDiff = sizeof(TrackTrophy) * (trackDiff);
-    s32 gpSizeDiff = sizeof(GPCupStatus) * (trackDiff / 4);
+    //MISC: keep the last selected cup unless the pack got smaller
+    const MiscParams* oldParams = reinterpret_cast<const MiscParams*>(
+        GetValidSection(oldBin->header, MiscParams::index, MiscParams::miscMagic, sizeof(MiscParams)));
+    if(oldParams != nullptr) {
+        MiscParams& params = bin->GetSection<MiscParams>();
+        memcpy(params.reserved, oldParams->reserved, sizeof(params.reserved));
+        if(oldParams->trackCount <= trackCount) params.lastSelectedCup = oldParams->lastSelectedCup;
+    }
 
-    if(trophySizeDiff <= 0 && pulsarPageDiff <= 0 && userPageDiff <= 0) return; //no modifications necessary
-    if(pulsarPageDiff < 0) pulsarPageDiff = 0; //if only one is negative (both would take the return above) then avoid a sum that is negative using this hacky trick
-    if(userPageDiff < 0) userPageDiff = 0;
+    //TROPHIES: one entry per track of the current pack, carried over by checksum
+    const TrophiesHolder* oldTrophies = reinterpret_cast<const TrophiesHolder*>(
+        GetValidSection(oldBin->header, TrophiesHolder::index, TrophiesHolder::tropMagic, sizeof(SectionHeader) + 8));
+    u32 oldTrophyCount = 0;
+    if(oldTrophies != nullptr) oldTrophyCount = (oldTrophies->header.size - sizeof(SectionHeader) - 8) / sizeof(TrackTrophy);
+    TrophiesHolder& trophies = bin->GetSection<TrophiesHolder>();
+    for(int mode = 0; mode < 4; ++mode) trophies.trophyCount[mode] = 0;
+    for(u32 curNew = 0; curNew < trackCount; ++curNew) {
+        TrackTrophy& dest = trophies.trophies[curNew];
+        dest.crc32 = cupsConfig->GetCRC32(cupsConfig->ConvertTrack_IdxToPulsarId(curNew));
+        for(int mode = 0; mode < 4; ++mode) dest.hastrophy[mode] = false;
+        bool isDuplicate = false; //trophy lookups only ever find the first entry with a checksum
+        for(u32 prev = 0; prev < curNew; ++prev) if(trophies.trophies[prev].crc32 == dest.crc32) {
+            isDuplicate = true;
+            break;
+        }
+        if(isDuplicate) continue;
+        for(u32 curOld = 0; curOld < oldTrophyCount; ++curOld) {
+            const TrackTrophy& src = oldTrophies->trophies[curOld];
+            if(src.crc32 == dest.crc32) {
+                for(int mode = 0; mode < 4; ++mode) {
+                    dest.hastrophy[mode] = src.hastrophy[mode] == true;
+                    if(dest.hastrophy[mode]) ++trophies.trophyCount[mode];
+                }
+                break;
+            }
+        }
+    }
+    for(int mode = 0; mode < 4; ++mode) {
+        const u16 total = this->GetTotalTrophyCount(static_cast<TTMode>(mode));
+        if(trophies.trophyCount[mode] > total) trophies.trophyCount[mode] = total;
+    }
 
-    s32 totalPageDiff = sizeof(Page) * (pulsarPageDiff + userPageDiff);
-    u32 newSize = oldBin->header.fileSize +
-        totalPageDiff + //added pages
-        //miscSizeDiff, nothing for now
-        trophySizeDiff +
-        gpSizeDiff;
+    //GP: results are stored per cup index
+    const GPSection* oldGp = reinterpret_cast<const GPSection*>(
+        GetValidSection(oldBin->header, GPSection::index, GPSection::gpMagic, sizeof(SectionHeader)));
+    if(oldGp != nullptr) {
+        const u32 oldCupCount = (oldGp->header.size - sizeof(SectionHeader)) / sizeof(GPCupStatus);
+        memcpy(&bin->GetSection<GPSection>().gpStatus[0], &oldGp->gpStatus[0], sizeof(GPCupStatus) * ut::Min(oldCupCount, cupCount));
+    }
 
-    srcParams.trackCount = newTrackCount;
-
-    Binary* buffer = IO::sInstance->Alloc<Binary>(newSize);
-
-    //Copy the sections one by one, then change the offsets and the section sizes
-    //HEADER
-    memcpy(buffer, oldBin, oldBin->header.offsets[0]); //copy header + page offset to section 0 = size of the header
-
-    //PAGES
-    //Pages offset should never be modified in this function
-    PagesHolder& destPages = buffer->GetSection<PagesHolder>();
-    memcpy(&destPages, &srcPages, srcPages.header.size - sizeof(Page) * srcPages.userPageCount); //start by copying the pulsarPages (and the header)
-    destPages.pulsarPageCount = this->pulsarPageCount;
-    destPages.userPageCount = this->userPageCount;
-
-    Page& destUserPages = destPages.pages[destPages.pulsarPageCount]; //start of the user Page array
-    Page& srcUserPages = srcPages.pages[srcPages.pulsarPageCount];
-    memcpy(&destUserPages, &srcUserPages, srcPages.userPageCount * sizeof(Page));
-
-    //MISC, NOT modified for now
-    buffer->header.offsets[MiscParams::index] += totalPageDiff;
-    memcpy(&buffer->GetSection<MiscParams>(), &srcParams, srcParams.header.size); //copy params
-
-    //TROPHIES
-    buffer->header.offsets[TrophiesHolder::index] += totalPageDiff;
-    memcpy(&buffer->GetSection<TrophiesHolder>(), &srcTrophiesHolder, srcTrophiesHolder.header.size); //copy trophies
-
-    //GP
-    buffer->header.offsets[GPSection::index] += totalPageDiff + trophySizeDiff;
-    memcpy(&buffer->GetSection<GPSection>(), &srcGp, srcGp.header.size);
-
-    //SIZES:
-    buffer->GetSection<PagesHolder>().header.size += totalPageDiff;
-    //buffer->GetSection<MiscParams>().header.size;
-    buffer->GetSection<TrophiesHolder>().header.size += trophySizeDiff;
-    buffer->GetSection<GPSection>().header.size += gpSizeDiff;
-
-    buffer->header.fileSize = newSize;
-    this->rawBin = buffer;
+    this->rawBin = bin;
     delete oldBin;
 }
 

@@ -50,6 +50,7 @@ int GetTrackBMGByRowIdx(u32 cupTrackIdx) {
     PulsarCupId curCupId;
     if (cup == nullptr) curCupId = PULSARCUPID_FIRSTREG;
     else curCupId = static_cast<PulsarCupId>(cup->ctrlMenuCupSelectCup.curCupID);
+    if (CupsConfig::sInstance->IsFilterPadding(curCupId, cupTrackIdx)) return BMG_GP_BLANK; //MKWRO: empty slot in the last filtered cup
     return GetTrackBMGId(CupsConfig::sInstance->ConvertTrack_PulsarCupToTrack(curCupId, cupTrackIdx), true);
 }
 kmWrite32(0x807e6184, 0x7FA3EB78);
@@ -177,30 +178,47 @@ static void WinningTrackBMG(PulsarId winningCourse) {
 kmCall(0x80644344, WinningTrackBMG);
 
 //Rewrote InitSelf to start with correct TPLs
-static void ExtCupSelectCupInitSelf(CtrlMenuCupSelectCup* cups) {
-    const CupsConfig* cupsConfig = CupsConfig::sInstance;
+//MKWRO: also used when the cup page is shown again, since the console filter can change the cups; with fewer than 8
+//filtered cups the extra buttons are hidden
+void RefreshCupButtons(CtrlMenuCupSelectCup& cups, bool setHandlers) {
+    CupsConfig* cupsConfig = CupsConfig::sInstance;
+    cupsConfig->SanitizeFilterCup();
     PulsarCupId selCup = cupsConfig->lastSelectedCup;
-    cups->curCupID = selCup;
-    PushButton** buttons = reinterpret_cast<PushButton**>(cups->childrenGroup.controlArray);
+    cups.curCupID = selCup;
+    PushButton** buttons = reinterpret_cast<PushButton**>(cups.childrenGroup.controlArray);
+    const u32 cupCount = cupsConfig->GetTotalCupCount();
+    const bool hideExtra = cupsConfig->IsFilterActive() && cupCount < 8;
 
     for (int i = 0; i < 8; ++i) {
         const PulsarCupId id = cupsConfig->GetNextCupId(selCup, i - cupsConfig->lastSelectedCupButtonIdx);
         buttons[i]->buttonId = id;
         ExpCupSelect::UpdateCupData(id, *buttons[i]);
-        buttons[i]->SetOnClickHandler(cups->onCupButtonClickHandler, 0);
-        buttons[i]->SetOnSelectHandler(cups->onCupButtonSelectHandler);
-        buttons[i]->SetPlayerBitfield(SectionMgr::sInstance->curSection->Get<Pages::CupSelect>()->GetPlayerBitfield());
+        const bool hidden = hideExtra && i >= cupCount;
+        buttons[i]->isHidden = hidden;
+        buttons[i]->manipulator.inaccessible = hidden;
+        if (setHandlers) {
+            buttons[i]->SetOnClickHandler(cups.onCupButtonClickHandler, 0);
+            buttons[i]->SetOnSelectHandler(cups.onCupButtonSelectHandler);
+            buttons[i]->SetPlayerBitfield(SectionMgr::sInstance->curSection->Get<Pages::CupSelect>()->GetPlayerBitfield());
+        }
     }
     buttons[cupsConfig->lastSelectedCupButtonIdx]->SelectInitial(0);
+}
+
+static void ExtCupSelectCupInitSelf(CtrlMenuCupSelectCup* cups) {
+    RefreshCupButtons(*cups, true);
 };
 kmWritePointer(0x808d324c, ExtCupSelectCupInitSelf); //807e5894
 
 static void ExtCourseSelectCupInitSelf(CtrlMenuCourseSelectCup* courseCups) {
     const CupsConfig* cupsConfig = CupsConfig::sInstance;
+    const u32 cupCount = cupsConfig->GetTotalCupCount();
+    const bool hideExtra = cupsConfig->IsFilterActive() && cupCount < 8;
     for (int i = 0; i < 8; ++i) {
         CtrlMenuCourseSelectCupSub& cur = courseCups->cupIcons[i];
         const PulsarCupId id = cupsConfig->GetNextCupId(cupsConfig->lastSelectedCup, i - cupsConfig->lastSelectedCupButtonIdx);
         ExpCupSelect::UpdateCupData(id, cur);
+        cur.isHidden = hideExtra && i >= cupCount; //MKWRO: fewer than 8 filtered cups
         cur.animator.GetAnimationGroupById(0).PlayAnimationAtFrame(0, 0.0f);
         const bool clicked = cupsConfig->lastSelectedCupButtonIdx == i ? true : false;
         cur.animator.GetAnimationGroupById(1).PlayAnimationAtFrame(!clicked, 0.0f);
@@ -268,7 +286,10 @@ static void ExtCourseSelectCourseInitSelf(CtrlMenuCourseSelectCourse* course) {
         curButton.buttonId = i;
         const u32 bmgId = GetTrackBMGByRowIdx(i);
         curButton.SetMessage(bmgId);
-        if (cupsConfig->ConvertTrack_PulsarCupToTrack(cupsConfig->lastSelectedCup, i) == cupsConfig->GetSelected()) {
+        const bool isPadding = cupsConfig->IsFilterPadding(cupsConfig->lastSelectedCup, i); //MKWRO: empty slot in the last filtered cup
+        curButton.isHidden = isPadding;
+        curButton.manipulator.inaccessible = isPadding;
+        if (!isPadding && cupsConfig->ConvertTrack_PulsarCupToTrack(cupsConfig->lastSelectedCup, i) == cupsConfig->GetSelected()) {
             toSelect = &curButton;
         }
     };

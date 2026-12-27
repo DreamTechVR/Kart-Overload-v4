@@ -7,6 +7,7 @@ namespace Pulsar {
 namespace UI {
 
 void ChangeImage(LayoutUIControl& control, const char* paneName, const char* tplName);
+bool TryChangeImage(LayoutUIControl& control, const char* tplName); //MKWRO: sets icon, icon_light_01 and icon_light_02, false if the tpl is missing
 const wchar_t* GetCustomMsg(s32 bmgId);
 void UnbindRLMC(lyt::Material* mat);
 void ResetMatColor(lyt::Pane* pane, u32 color);
@@ -32,9 +33,10 @@ enum PulPageId {
     PULPAGE_KORACEEND,
     PULPAGE_KOWINNER,
     PULPAGE_SETTINGS,
+    PULPAGE_CONSOLESELECT, //MKWRO console filter menu
 
 
-    PULPAGE_MAX = PULPAGE_SETTINGS - PULPAGE_INITIAL + 1
+    PULPAGE_MAX = PULPAGE_CONSOLESELECT - PULPAGE_INITIAL + 1
 };
 
 class ExpSection : public Section { //u32 id -> either a standard pageId but can also be a PulPageId
@@ -173,6 +175,19 @@ enum BMG {
     BMG_KO_TIE = 0x286c,
 
     BMG_SETTINGSBUTTON_BOTTOM = 0x2901,
+    //MKWRO: split VS button (0x2920/0x2921 are the button labels, used by PulVSTwo.brctr)
+    BMG_VS_RACE_BUTTON = 0x2920,
+    BMG_ITEMRAIN_BUTTON = 0x2921,
+    BMG_ITEMRAIN_BOTTOM = 0x2922,
+    //MKWRO: split Battle button (0x2923/0x2924 are the button labels, used by PulBFTwo.brctr)
+    BMG_BATTLE_BUTTON = 0x2923,
+    BMG_FREEROAM_BUTTON = 0x2924,
+    BMG_FREEROAM_BOTTOM = 0x2925,
+    //MKWRO: console filter
+    BMG_CONSOLE_NAMES = 0x2930, //+ Console (0x2930 All tracks ... 0x293d Custom)
+    BMG_CONSOLE_TITLE = 0x2940,
+    BMG_CONSOLE_BOTTOM = 0x2941, //track count as int 0
+    BMG_CONSOLE_CUP = 0x2942, //filtered cup name: console name as string 0, cup number as int 0
     BMG_TEAMS_BOTTOM = 0x2910,
     BMG_TEAMS_ENABLED = 0x2912,
     BMG_TEAMS_DISABLED = 0x2913,

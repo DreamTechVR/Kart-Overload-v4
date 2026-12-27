@@ -15,7 +15,8 @@ CupsConfig* CupsConfig::sInstance = nullptr;
 CupsConfig::CupsConfig(const CupsHolder& rawCups) : regsMode(rawCups.regsMode),
 //Cup actions initialization
 hasOddCups(false),
-winningCourse(PULSARID_NONE), selectedCourse(PULSARID_FIRSTREG), lastSelectedCup(PULSARCUPID_FIRSTREG), lastSelectedCupButtonIdx(0), isAlphabeticalLayout(false)
+winningCourse(PULSARID_NONE), selectedCourse(PULSARID_FIRSTREG), lastSelectedCup(PULSARCUPID_FIRSTREG), lastSelectedCupButtonIdx(0), isAlphabeticalLayout(false),
+filterConsole(CONSOLE_ALL), filterCount(0), filterCupCount(0), filterView(nullptr), trackConsoles(nullptr)
 {
     if (regsMode != 1) {
         lastSelectedCup = PULSARCUPID_FIRSTCT;
@@ -40,6 +41,10 @@ winningCourse(PULSARID_NONE), selectedCourse(PULSARID_FIRSTREG), lastSelectedCup
     variantsOffs = new u16[ctsCount];
     alphabeticalArray = new u16[ctsCount];
     invertedAlphabeticalArray = new u16[ctsCount];
+    //MKWRO console filter: allocated here at boot so it lives on the same heap as the rest of the config (menu heaps get freed)
+    filterView = new u16[32 + ctsCount];
+    trackConsoles = new u8[32 + ctsCount];
+    trackConsoles[0] = 0xFF; //not classified yet: track names are not loaded at this point
 
     memcpy(mainTracks, &rawCups.tracks, sizeof(Track) * ctsCount);
     memcpy(variants, (reinterpret_cast<const u8*>(&rawCups.tracks) + sizeof(Track) * ctsCount), sizeof(Variant) * rawCups.totalVariantCount);
@@ -78,7 +83,9 @@ inline int CupsConfig::GetCorrectMusicSlot() const {
 
 int CupsConfig::GetCRC32(PulsarId pulsarId) const {
     if (IsReg(pulsarId)) return RegsCRC32[pulsarId];
-    else return this->cur.crc32;
+    //MKWRO: was this->cur.crc32 (the loaded track's checksum, 0 at boot), so the settings file's trophy list
+    //and trophy checks on the cup/track menus used the wrong checksum. cur.crc32 is copied from this same table.
+    else return this->GetTrack(pulsarId).crc32;
 }
 
 void CupsConfig::GetTrackGhostFolder(char* dest, PulsarId pulsarId) const {
@@ -185,6 +192,13 @@ PulsarCupId CupsDef::GetNextCupId(PulsarCupId pulsarId, s32 direction) const {
 */
 
 PulsarCupId CupsConfig::GetNextCupId(PulsarCupId pulsarId, s32 direction) const {
+    if (this->IsFilterActive()) { //MKWRO console filter: plain wrap-around over the filtered cups
+        const s32 count = this->filterCupCount;
+        const s32 cur = IsRegCup(pulsarId) ? 0 : pulsarId - PULSARCUPID_FIRSTCT;
+        s32 next = (cur + direction) % count;
+        if (next < 0) next += count;
+        return static_cast<PulsarCupId>(PULSARCUPID_FIRSTCT + next);
+    }
     const u32 idx = ConvertCup_PulsarIdToIdx(pulsarId);
     const u32 count = this->GetTotalCupCount();
     const u32 min = count < 8 ? 8 : 0;

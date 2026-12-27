@@ -15,6 +15,25 @@ class CupsConfig;
 
 
 
+//MKWRO: console filter. Consoles are read from the start of each track's name (see ConsoleFilter.cpp)
+enum Console {
+    CONSOLE_ALL,
+    CONSOLE_SNES,
+    CONSOLE_N64,
+    CONSOLE_GBA,
+    CONSOLE_GCN,
+    CONSOLE_DS,
+    CONSOLE_WII,
+    CONSOLE_3DS,
+    CONSOLE_WIIU,
+    CONSOLE_SWITCH,
+    CONSOLE_SWITCH2,
+    CONSOLE_TOUR,
+    CONSOLE_ARCADE,
+    CONSOLE_CUSTOM,
+    CONSOLE_COUNT
+};
+
 class CupsConfig {
 public:
     static CupsConfig* sInstance;
@@ -23,12 +42,35 @@ public:
     CupsConfig(const CupsHolder& rawCups);
 
     PulsarId ConvertTrack_PulsarCupToTrack(PulsarCupId pulsarCupId, u32 rowIdx) const {
+        if (this->IsFilterActive()) return this->GetFilteredTrack(GetFilterIdx(pulsarCupId, rowIdx));
         if (IsRegCup(pulsarCupId) || !this->isAlphabeticalLayout) return static_cast<PulsarId>(pulsarCupId * 4 + rowIdx);
         else return static_cast<PulsarId>(alphabeticalArray[(pulsarCupId - 0x40) * 4 + rowIdx] + 0x100);
     }
 
+    //MKWRO console filter: while a console is picked in offline TT or VS, the cups are rebuilt from that console's tracks.
+    //Filtered cups use the CT cup ids 0x40.. (no regular cups), 4 tracks each; the last cup can be partly empty.
+    static bool IsFilterMode() {
+        const GameMode mode = Racedata::sInstance->menusScenario.settings.gamemode;
+        return mode == MODE_TIME_TRIAL || mode == MODE_VS_RACE;
+    }
+    bool IsFilterActive() const { return this->filterConsole != CONSOLE_ALL && this->filterCount != 0 && IsFilterMode(); }
+    Console GetFilterConsole() const { return static_cast<Console>(this->filterConsole); }
+    u32 GetFilterCount() const { return this->filterCount; }
+    u32 GetFilterCupCount() const { return this->filterCupCount; }
+    static u32 GetFilterIdx(PulsarCupId pulsarCupId, u32 rowIdx) {
+        const u32 cupIdx = IsRegCup(pulsarCupId) ? 0 : pulsarCupId - PULSARCUPID_FIRSTCT;
+        return cupIdx * 4 + rowIdx;
+    }
+    PulsarId GetFilteredTrack(u32 filterIdx) const { return static_cast<PulsarId>(this->filterView[filterIdx % this->filterCount]); }
+    bool IsFilterPadding(PulsarCupId pulsarCupId, u32 rowIdx) const { return this->IsFilterActive() && GetFilterIdx(pulsarCupId, rowIdx) >= this->filterCount; }
+    void SetFilter(Console console); //rebuilds the filtered list, keeps the selected track selected if it is in it
+    void SanitizeFilterCup(); //makes lastSelectedCup valid for the current filter (called when the cup page is shown)
+    u32 CountConsoleTracks(Console console);
+    Console GetTrackConsole(PulsarId id);
+    PulsarId RandomizeFilteredTrack() const;
+
     //Cup Functions
-    int GetTotalCupCount() const { return ctsCupCount + HasRegs() * 8; } //good
+    int GetTotalCupCount() const { return this->IsFilterActive() ? this->filterCupCount : ctsCupCount + HasRegs() * 8; } //good
     int GetCtsTrackCount() const { return ctsCupCount * 4; } //used by random, good, but also by settings and path
     int GetEffectiveTrackCount() const { return (definedCTsCupCount + HasRegs() * 8) * 4; } //settings and froom msgs
     void ToggleCTs(bool enabled);
@@ -121,6 +163,14 @@ private:
 
     u16* alphabeticalArray; //0x30
     u16* invertedAlphabeticalArray;
+
+    //MKWRO console filter
+    void ClassifyTracks();
+    u8 filterConsole;
+    u16 filterCount;
+    u16 filterCupCount;
+    u16* filterView;    //PulsarIds of the filtered tracks, regulars first then CTs in config order
+    u8* trackConsoles;  //Console of every track: [0..31] regulars, [32..] CTs; built the first time a filter is used
 }; //0x28
 
 }//namespace Pulsar

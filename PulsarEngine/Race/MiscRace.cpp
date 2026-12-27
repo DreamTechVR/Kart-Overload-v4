@@ -134,6 +134,7 @@ const char* ChangeItemWindowPane(ItemId id, u32 itemCount) {
         else paneName = "feather";
     }
     else if (id == THUNDER_CLOUD && megaTC) paneName = "megaTC";
+    else if (id == BOWSER_SHELL) paneName = "koura_koopa"; //PULitem.brlyt in RaceAssets.szs
     else paneName = GetItemIconPaneName(id, itemCount);
     return paneName;
 }

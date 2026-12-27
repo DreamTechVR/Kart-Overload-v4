@@ -11,7 +11,7 @@ namespace Settings {
 class Params {
 public:
     static const int pulsarPageCount = 5;
-    static const int userPageCount = 0;
+    static const int userPageCount = 1; //MKWRO: Item Rain
     static const int pageCount = pulsarPageCount + userPageCount;
 
     static const int maxRadioCount = 6; //per page, due to space
@@ -36,7 +36,7 @@ enum Type {
 
 //If you want to add settings to your packs, they go in this enum, and GetUserSettingValue should be used to obtain the value of a given setting
 enum UserType {
-
+    SETTINGSTYPE_ITEMRAIN, //MKWRO
 };
 
 }//namespace Settings
@@ -74,6 +74,28 @@ enum OTTSettings {
     SETTINGOTT_ALLOWCHANGECOMBO = 2,
     SETTINGOTT_ALLOWUMTS = 3,
     SETTINGOTT_MUTEPTANDPLAYERS = 4,
+};
+
+//MKWRO: Item Rain page (user page 0), radios only; option 0 is the default for each
+enum ItemRainSettings {
+    SETTINGITEMRAIN_RADIO_FREQUENCY = 0, //Normal, Light, Heavy, Storm
+    SETTINGITEMRAIN_RADIO_HARMFUL = 1,   //Enabled, Disabled: shells, bananas, fake item boxes, Bob-ombs
+    SETTINGITEMRAIN_RADIO_BLUES = 2,     //Enabled, Disabled
+    SETTINGITEMRAIN_RADIO_BULLETS = 3,   //Enabled, Disabled
+    SETTINGITEMRAIN_RADIO_MEGAS = 4,     //Enabled, Disabled
+    SETTINGITEMRAIN_RADIO_STARS = 5,     //Enabled, Disabled
+};
+
+enum ItemRainSettingFrequency {
+    ITEMRAINSETTING_FREQUENCY_NORMAL,
+    ITEMRAINSETTING_FREQUENCY_LIGHT,
+    ITEMRAINSETTING_FREQUENCY_HEAVY,
+    ITEMRAINSETTING_FREQUENCY_STORM
+};
+
+enum ItemRainSettingToggle {
+    ITEMRAINSETTING_ENABLED,
+    ITEMRAINSETTING_DISABLED
 };
 
 enum KOSettings {

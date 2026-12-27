@@ -5,9 +5,11 @@
 #include <PulsarSystem.hpp>
 #include <UI/UI.hpp>
 
+class CtrlMenuCupSelectCup;
 namespace Pulsar {
 namespace UI {
 int GetTrackBMGId(PulsarId pulsarId, bool useCommonName);
+void RefreshCupButtons(CtrlMenuCupSelectCup& cups, bool setHandlers); //MKWRO: (re)fills the 8 cup buttons from lastSelectedCup
 
 inline void GetTrackBMG(char* dest, PulsarId id) {
     const wchar_t* name = UI::GetCustomMsg(GetTrackBMGId(id, false));

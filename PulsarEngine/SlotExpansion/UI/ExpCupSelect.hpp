@@ -22,12 +22,20 @@ private:
     void OnLeftArrowSelect(SheetSelectControl& control, u32 hudSlotId);
     void OnArrowSelect(s32 direction);
     void OnBackPress(u32 hudSlotId);
+    void OnSwitchPress(u32 hudSlotId); //MKWRO: opens the console filter menu
+    void OnBackButtonClick(PushButton& button, u32 hudSlotId); //MKWRO: on-screen Back, same rule as OnBackPress
+    bool OpenConsoleMenu(bool viaBack);
+    void UpdateArrows();
 
     PtmfHolder_2A<ExpCupSelect, void, SheetSelectControl&, u32> onRightArrowSelectHandler;
     PtmfHolder_2A<ExpCupSelect, void, SheetSelectControl&, u32> onLeftArrowSelectHandler;
     SheetSelectControl arrows;
     LayoutUIControl randomControl;
     PulsarId randomizedId;
+    PtmfHolder_1A<ExpCupSelect, void, u32> onSwitchPressHandler;
+    PageId defaultNextPageId;
+public:
+    bool passBackOnActive; //MKWRO: set by the console menu when Back there should leave cup select too
 };
 
 }//namespace UI
