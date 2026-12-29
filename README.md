@@ -60,6 +60,7 @@ UI:
 - Team selection, where the host of a room can manually set the team of each player. Moreover, team VS has been edited to play exactly as normal VS while keeping the coloured minimap icons and the scoreboard after races.
 - Boot in wiimmfi directly
 - Better ghost replay which allows multi ghost watching and point-of-view switching
+- Added toggable items
 
 
 Sound:
@@ -79,7 +80,7 @@ Gameplay:
 - COOB (both kHacker35000vr's and Riidefi's versions)
 
 AI Usage
-- 2.0 and up has code written by Opus 5
+- 2.1 and up has code written by Opus 5
 
 Network:
 - Rooms that can only be joined by people on the same pack (including the same version)
