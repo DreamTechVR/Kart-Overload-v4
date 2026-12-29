@@ -9,6 +9,7 @@ Source code for the game engine of [Mario Kart Wii: Retro Overload](https://www.
 - **Costumes:** alternate outfits for characters, chosen on the character select screen, offline only (`PulsarEngine/UI/Costumes`)
 - **Item Rain:** items fall during offline VS races, with its own settings page (`PulsarEngine/Gamemodes/ItemRain`)
 - **Bowser's Shell:** a new item in its own slot, so no existing item is replaced (`PulsarEngine/Race/NewItems`)
+- **Item settings:** every item can be turned off on its own (`PulsarEngine/Race/NewItems/ItemToggles.cpp`)
 - **Console filter** for choosing cups in VS and Time Trials (`PulsarEngine/SlotExpansion/ConsoleFilter.cpp`)
 - Settings and crash fixes
 

@@ -32,8 +32,9 @@ enum Context {
     PULSAR_MIIHEADS,
     PULSAR_MODE_OTT,
     PULSAR_MODE_KO,
-    PULSAR_NOPOW, //MKWRO: no POW Blocks from item boxes
+    PULSAR_NOPOW, //MKWRO: only in hostContext, for 2.1, which could only turn POW Blocks off
     PULSAR_CONTEXT_COUNT,
+    PULSAR_NOITEMS = PULSAR_CONTEXT_COUNT, //MKWRO: only in hostContext, the last 22 bits: one per ItemId, set if the item is turned off
 };
 
 
@@ -111,6 +112,7 @@ public:
     u32 ottVoteState;
     bool ottHideNames;
     u8 nonTTGhostPlayersCount; //because a ghost can be added in vs, racedata's playercount is not reliable
+    u32 disabledItems; //MKWRO: one bit per ItemId, see Race/NewItems/ItemToggles.hpp
 
 private:
     //Custom BMGS

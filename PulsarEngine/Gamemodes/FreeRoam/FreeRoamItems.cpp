@@ -47,6 +47,11 @@ kmCall(0x80798cc4, GetItemPlace);
 //Items that only hit the driver or do nothing with nobody else around, and Bullet Bill, which would drive off
 //along the enemy path of the outer road from anywhere on the map
 static const u8 excluded[] = { BLUE_SHELL, LIGHTNING, BLOOPER, POW_BLOCK, THUNDER_CLOUD, BULLET_BILL };
+bool IsItemExcluded(ItemId id) {
+    if(!HasItems()) return false;
+    for(int i = 0; i < sizeof(excluded); ++i) if(excluded[i] == id) return true;
+    return false;
+}
 
 //The odds are squeezed into as many columns as there are players: keep all 12, then drop the items above
 static void ProcessOdds(Item::ItemSlotData* data, Item::ItemSlotData::Probabilities* odds) {

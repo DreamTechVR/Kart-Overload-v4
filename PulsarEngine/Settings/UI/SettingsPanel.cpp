@@ -348,7 +348,10 @@ void SettingsPanel::OnUpDownSelect(UpDownControl& upDownControl, u32 hudSlotId) 
 }
 
 int SettingsPanel::GetNextSheetIdx(s32 direction) {
-    return (this->sheetIdx + direction + Settings::Params::pageCount) % Settings::Params::pageCount;
+    const int pageCount = Settings::Params::pageCount;
+    int position = 0;
+    while(position < pageCount - 1 && Settings::Params::displayOrder[position] != this->sheetIdx) ++position;
+    return Settings::Params::displayOrder[(position + direction + pageCount) % pageCount];
 }
 
 int SettingsPanel::GetNextBMGOffset(s32 direction) {

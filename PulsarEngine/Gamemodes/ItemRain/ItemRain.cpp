@@ -7,6 +7,7 @@
 #include <MarioKartWii/Kart/KartPlayer.hpp>
 #include <PulsarSystem.hpp>
 #include <Gamemodes/ItemRain/ItemRain.hpp>
+#include <Race/NewItems/ItemToggles.hpp>
 #include <Settings/Settings.hpp>
 
 // Items fall from the sky ahead of each local player during an offline VS race.
@@ -83,30 +84,31 @@ static ItemObjId GetRandomItem() {
         bool allowed;
     };
     const ItemWeight weights[] = {
-        {OBJ_MUSHROOM, 20, true},
-        {OBJ_GOLDEN_MUSHROOM, 7, true},
-        {OBJ_GREEN_SHELL, 10, sAllowHarmful},
-        {OBJ_BANANA, 15, sAllowHarmful},
-        {OBJ_RED_SHELL, 8, sAllowHarmful},
-        {OBJ_FAKE_ITEM_BOX, 8, sAllowHarmful},
-        {OBJ_BOBOMB, 1, sAllowHarmful},
-        {OBJ_BLUE_SHELL, 3, sAllowBlues},
-        {OBJ_STAR, 10, sAllowStars},
-        {OBJ_MEGA_MUSHROOM, 12, sAllowMegas},
-        {OBJ_BULLET_BILL, 5, sAllowBullets},
+        {OBJ_MUSHROOM, 20, !NewItems::IsItemDisabled(MUSHROOM)},
+        {OBJ_GOLDEN_MUSHROOM, 7, !NewItems::IsItemDisabled(GOLDEN_MUSHROOM)},
+        {OBJ_GREEN_SHELL, 10, sAllowHarmful && !NewItems::IsItemDisabled(GREEN_SHELL)},
+        {OBJ_BANANA, 15, sAllowHarmful && !NewItems::IsItemDisabled(BANANA)},
+        {OBJ_RED_SHELL, 8, sAllowHarmful && !NewItems::IsItemDisabled(RED_SHELL)},
+        {OBJ_FAKE_ITEM_BOX, 8, sAllowHarmful && !NewItems::IsItemDisabled(FAKE_ITEM_BOX)},
+        {OBJ_BOBOMB, 1, sAllowHarmful && !NewItems::IsItemDisabled(BOBOMB)},
+        {OBJ_BLUE_SHELL, 3, sAllowBlues && !NewItems::IsItemDisabled(BLUE_SHELL)},
+        {OBJ_STAR, 10, sAllowStars && !NewItems::IsItemDisabled(STAR)},
+        {OBJ_MEGA_MUSHROOM, 12, sAllowMegas && !NewItems::IsItemDisabled(MEGA_MUSHROOM)},
+        {OBJ_BULLET_BILL, 5, sAllowBullets && !NewItems::IsItemDisabled(BULLET_BILL)},
     };
     const u32 count = sizeof(weights) / sizeof(weights[0]);
     u32 totalWeight = 0;
     for (u32 i = 0; i < count; i++) if (weights[i].allowed) totalWeight += weights[i].weight;
+    if (totalWeight == 0) return OBJ_NONE;
 
-    u32 roll = GetRandom() % totalWeight; //mushrooms are always allowed, so totalWeight > 0
+    u32 roll = GetRandom() % totalWeight;
     u32 cumulative = 0;
     for (u32 i = 0; i < count; i++) {
         if (!weights[i].allowed) continue;
         cumulative += weights[i].weight;
         if (roll < cumulative) return weights[i].id;
     }
-    return OBJ_MUSHROOM;
+    return OBJ_NONE;
 }
 
 static void DespawnItems(bool checkDistance) {
@@ -177,7 +179,8 @@ static void SpawnItemRain() {
             spawnPos.x = playerPos.x + forwardDir.x * forward + forwardDir.z * side;
             spawnPos.y = playerPos.y + SPAWN_HEIGHT;
             spawnPos.z = playerPos.z + forwardDir.z * forward - forwardDir.x * side;
-            Item::Manager::sInstance->CreateItemDirect(GetRandomItem(), &spawnPos, &noDirection, playerIdx);
+            const ItemObjId item = GetRandomItem();
+            if (item != OBJ_NONE) Item::Manager::sInstance->CreateItemDirect(item, &spawnPos, &noDirection, playerIdx);
         }
     }
 }

@@ -1,6 +1,7 @@
 #include <kamek.hpp>
 #include <MarioKartWii/Archive/ArchiveMgr.hpp>
 #include <Race/NewItems/ItemTables.hpp>
+#include <Race/NewItems/ItemToggles.hpp>
 #include <PulsarSystem.hpp>
 
 //Gives the game room for more than 19 item IDs without replacing any vanilla item.
@@ -161,6 +162,29 @@ struct ExpandedFile {
 static ExpandedFile expanded[2];
 static u32 nextSlot = 0;
 
+//With items turned off, a place can be left with none (1st place with only Blue Shells on). It then gets the odds of the nearest
+//place that has some, and if there is none (or it is a box with a guaranteed item), the items that are on, all as likely
+static bool IsColumnEmpty(const u8* weights, u32 cols, u32 col) {
+    for(int row = 0; row < ITEM_COUNT; ++row) if(weights[row * cols + col] != 0) return false;
+    return true;
+}
+
+static void FillEmptyColumns(u8* weights, u32 cols, bool useNeighbours) {
+    if(System::sInstance->disabledItems == 0) return;
+    bool isEmpty[0x100];
+    for(int col = 0; col < cols; ++col) isEmpty[col] = IsColumnEmpty(weights, cols, col);
+    for(int col = 0; col < cols; ++col) {
+        if(!isEmpty[col]) continue;
+        int src = -1;
+        for(int distance = 1; useNeighbours && src < 0 && distance < cols; ++distance) {
+            if(col + distance < cols && !isEmpty[col + distance]) src = col + distance;
+            else if(col - distance >= 0 && !isEmpty[col - distance]) src = col - distance;
+        }
+        if(src < 0) FillEmptyColumn(&weights[col], cols);
+        else for(int row = 0; row < ITEM_COUNT; ++row) weights[row * cols + col] = weights[row * cols + src];
+    }
+}
+
 //The game picks a random number below the sum of a column, so an item at 0 can never be picked and the others
 //share its chance in proportion. The file is expanded again for every race, so the setting always applies.
 static u32 Expand(const u8* src, u32 srcSize, u8* dst) {
@@ -190,12 +214,14 @@ static u32 Expand(const u8* src, u32 srcSize, u8* dst) {
         u8* weights = &dst[out + 2];
         memcpy(weights, &src[in + 2], cols * rows);
         memset(&weights[cols * rows], 0, cols * (ITEM_COUNT - rows));
-        if(System::sInstance->IsContext(PULSAR_NOPOW)) memset(&weights[POW_BLOCK * cols], 0, cols);
+        for(int row = 0; row < rows; ++row) {
+            if(NewItems::IsItemDisabled(static_cast<ItemId>(row))) memset(&weights[row * cols], 0, cols);
+        }
 
         //Each point for Bowser's Shell comes from whatever is the most likely item in that column at the time,
         //so every column still adds up the same.
         //The special table's columns are guaranteed items and stay as they are.
-        if(table != SPECIAL_TABLE) {
+        if(table != SPECIAL_TABLE && !NewItems::IsItemDisabled(BOWSER_SHELL)) {
             for(int col = 0; col < cols; ++col) {
 #ifdef BOWSER_TEST
                 //Test build: every item box gives Bowser's Shell, in any place. One point stays on the
@@ -224,6 +250,7 @@ static u32 Expand(const u8* src, u32 srcSize, u8* dst) {
                 }
             }
         }
+        FillEmptyColumns(weights, cols, table != SPECIAL_TABLE);
         in += 2 + cols * rows;
         out += 2 + cols * ITEM_COUNT;
     }

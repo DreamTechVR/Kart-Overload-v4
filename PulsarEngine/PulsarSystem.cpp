@@ -8,6 +8,7 @@
 #include <Gamemodes/KO/KOMgr.hpp>
 #include <Gamemodes/KO/KOHost.hpp>
 #include <Gamemodes/OnlineTT/OnlineTT.hpp>
+#include <Race/NewItems/ItemToggles.hpp>
 #include <Settings/Settings.hpp>
 #include <Config.hpp>
 #include <SlotExpansion/CupsConfig.hpp>
@@ -123,7 +124,7 @@ void System::UpdateContext() {
     bool isKO = false;
     bool isOTT = false;
     bool isMiiHeads = settings.GetSettingValue(Settings::SETTINGSTYPE_RACE, SETTINGRACE_RADIO_MII);
-    bool isNoPow = false; //MKWRO: own setting offline, the host's in friend rooms, always off in public rooms
+    this->disabledItems = 0; //MKWRO: own settings offline, the host's in friend rooms, nothing in public rooms
 
     const RKNet::Controller* controller = RKNet::Controller::sInstance;
     const GameMode mode = racedataSettings.gamemode;
@@ -150,7 +151,8 @@ void System::UpdateContext() {
                 isKO = newContext & (1 << PULSAR_MODE_KO);
                 isOTT = newContext & (1 << PULSAR_MODE_OTT);
                 isMiiHeads = newContext & (1 << PULSAR_MIIHEADS);
-                isNoPow = (newContext & (1 << PULSAR_NOPOW)) != 0;
+                this->disabledItems = newContext >> PULSAR_NOITEMS;
+                if(newContext & (1 << PULSAR_NOPOW)) this->disabledItems |= 1 << POW_BLOCK; //2.1 hosts only send this one
                 if(isOTT) {
                     isUMTs &= newContext & (1 << PULSAR_UMTS);
                     isFeather &= newContext & (1 << PULSAR_FEATHER);
@@ -160,7 +162,7 @@ void System::UpdateContext() {
         }
     }
     else {
-        isNoPow = settings.GetUserSettingValue(Settings::SETTINGSTYPE_ITEMS, SETTINGITEMS_RADIO_POW) == ITEMSSETTING_POW_DISABLED;
+        this->disabledItems = NewItems::GetDisabledItemsSetting();
         const u8 ottOffline = settings.GetSettingValue(Settings::SETTINGSTYPE_OTT, SETTINGOTT_OFFLINE);
         isOTT = (mode == MODE_GRAND_PRIX || mode == MODE_VS_RACE) ? (ottOffline != OTTSETTING_OFFLINE_DISABLED) : false; //offlineOTT
         if(isOTT) {
@@ -170,7 +172,7 @@ void System::UpdateContext() {
     }
     this->netMgr.hostContext = newContext;
 
-    u32 context = (isCT << PULSAR_CT) | (isHAW << PULSAR_HAW) | (isMiiHeads << PULSAR_MIIHEADS) | (isNoPow << PULSAR_NOPOW);
+    u32 context = (isCT << PULSAR_CT) | (isHAW << PULSAR_HAW) | (isMiiHeads << PULSAR_MIIHEADS);
     if(isCT) { //contexts that should only exist when CTs are on
         context |= (is200 << PULSAR_200) | (isFeather << PULSAR_FEATHER) | (isUMTs << PULSAR_UMTS) | (isMegaTC << PULSAR_MEGATC) | (isOTT << PULSAR_MODE_OTT) | (isKO << PULSAR_MODE_KO);
     }

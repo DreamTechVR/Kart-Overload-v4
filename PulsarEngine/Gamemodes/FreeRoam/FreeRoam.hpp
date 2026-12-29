@@ -47,6 +47,7 @@ bool IsInstalled();       //"/FreeRoam/zones.json" is on the (Riivolution-patche
 u32 GetMap();             //1 or higher: the folder in /FreeRoam
 const char* GetZoneFile();
 bool HasItems();          //Free Roam is selected and its map has item boxes
+bool IsItemExcluded(ItemId id); //HasItems, and the map's item boxes never have this item
 void LoadZone(const char* file); //fades out and starts another track of the map at its own start
 void StartMap();          //points the next race section at the start of the chosen map
 void DriftSelectNext(Pages::Menu& page, PageId id, PushButton& button); //next page after drift select

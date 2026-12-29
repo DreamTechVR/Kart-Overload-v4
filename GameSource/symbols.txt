@@ -1743,6 +1743,8 @@ DeployBlooper__Q24Item8GessoMgrFUs = 0x807a9128
 #ItemSlot
 DecideItem__Q24Item12ItemSlotDataFUsUcbbPQ24Item6Player = 0x807bb42c
 DecideRouletteItem__Q24Item12ItemSlotDataFUsUc6ItemIdb = 0x807bb8d0
+IsThereCapacityForItem__Q24Item7ManagerF6ItemId = 0x80799be8
+DecideItem__Q24Item14PlayerRouletteFUsUcbUi = 0x807b9fb0
 itemSlotData = 0x809c3670
 
 #Inventory

@@ -11,7 +11,7 @@ namespace Settings {
 class Params {
 public:
     static const int pulsarPageCount = 5;
-    static const int userPageCount = 3; //MKWRO: Item Rain, Items, Free Roam
+    static const int userPageCount = 6; //MKWRO: Item Rain, Items, Free Roam, Items 2 to 4
     static const int pageCount = pulsarPageCount + userPageCount;
 
     static const int maxRadioCount = 6; //per page, due to space
@@ -22,6 +22,7 @@ public:
     static u8 scrollerCount[pageCount];
     static u8 buttonsPerPagePerRow[pageCount][maxRadioCount];
     static u8 optionsPerPagePerScroller[pageCount][maxScrollerCount];
+    static const u8 displayOrder[pageCount]; //MKWRO: order of the pages in the menu (their numbers are used in the save file)
 
 };
 
@@ -39,6 +40,9 @@ enum UserType {
     SETTINGSTYPE_ITEMRAIN, //MKWRO
     SETTINGSTYPE_ITEMS, //MKWRO
     SETTINGSTYPE_FREEROAM, //MKWRO
+    SETTINGSTYPE_ITEMS2, //MKWRO
+    SETTINGSTYPE_ITEMS3, //MKWRO
+    SETTINGSTYPE_ITEMS4, //MKWRO
 };
 
 }//namespace Settings
@@ -88,14 +92,10 @@ enum ItemRainSettings {
     SETTINGITEMRAIN_RADIO_STARS = 5,     //Enabled, Disabled
 };
 
-//MKWRO: Items page (user page 1)
-enum ItemsSettings {
-    SETTINGITEMS_RADIO_POW = 0, //Enabled, Disabled: every mode; friend rooms use the host's choice
-};
-
-enum ItemsSettingPow {
-    ITEMSSETTING_POW_ENABLED,
-    ITEMSSETTING_POW_DISABLED
+//MKWRO: Items pages (user pages 1, 3, 4 and 5), one row per item: see Race/NewItems/ItemToggles.cpp
+enum ItemsSettingToggle {
+    ITEMSSETTING_ENABLED,
+    ITEMSSETTING_DISABLED
 };
 
 //MKWRO: Free Roam page (user page 2). "Reset" is done when the settings are left, and turns itself back to "Keep"
