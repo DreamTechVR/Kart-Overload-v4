@@ -45,7 +45,7 @@ struct MiscParams {
     static const u32 version = 1;
     static const u32 index = SECTION_MISC;
     Pulsar::SectionHeader header;
-    u32 reserved[20]; //0xc
+    u32 reserved[20]; //0xc MKWRO: FreeRoam::SwitchSave
     PulsarCupId lastSelectedCup; //0x5c
     u32 trackCount; //0x60
 };

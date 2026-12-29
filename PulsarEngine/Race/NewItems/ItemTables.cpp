@@ -1,6 +1,7 @@
 #include <kamek.hpp>
 #include <MarioKartWii/Archive/ArchiveMgr.hpp>
 #include <Race/NewItems/ItemTables.hpp>
+#include <PulsarSystem.hpp>
 
 //Gives the game room for more than 19 item IDs without replacing any vanilla item.
 //The game's own tables stay untouched: every place that reads them is pointed at bigger copies here,
@@ -160,6 +161,8 @@ struct ExpandedFile {
 static ExpandedFile expanded[2];
 static u32 nextSlot = 0;
 
+//The game picks a random number below the sum of a column, so an item at 0 can never be picked and the others
+//share its chance in proportion. The file is expanded again for every race, so the setting always applies.
 static u32 Expand(const u8* src, u32 srcSize, u8* dst) {
     if(srcSize < 1) return 0;
     const u32 tableCount = src[0];
@@ -187,6 +190,7 @@ static u32 Expand(const u8* src, u32 srcSize, u8* dst) {
         u8* weights = &dst[out + 2];
         memcpy(weights, &src[in + 2], cols * rows);
         memset(&weights[cols * rows], 0, cols * (ITEM_COUNT - rows));
+        if(System::sInstance->IsContext(PULSAR_NOPOW)) memset(&weights[POW_BLOCK * cols], 0, cols);
 
         //Each point for Bowser's Shell comes from whatever is the most likely item in that column at the time,
         //so every column still adds up the same.

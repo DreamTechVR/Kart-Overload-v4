@@ -1,3 +1,4 @@
+#include <Gamemodes/FreeRoam/Switches.hpp>
 #include <Settings/UI/SettingsPanel.hpp>
 #include <Settings/Settings.hpp>
 #include <Settings/UI/ExpOptionsPage.hpp>
@@ -257,6 +258,12 @@ void SettingsPanel::LoadPrevMenuAndSaveSettings(PushButton& button) {
 void SettingsPanel::SaveSettings(bool writeFile) {
     const ExpSection* section = ExpSection::GetSection();
     Settings::Mgr* settings = Settings::Mgr::sInstance;
+
+    u8& switches = this->radioSettings[Settings::Params::pulsarPageCount + Settings::SETTINGSTYPE_FREEROAM][SETTINGFREEROAM_RADIO_SWITCHES];
+    if(writeFile && switches == FREEROAMSETTING_SWITCHES_RESET) { //only when leaving, not when changing pages
+        FreeRoam::ResetSwitches();
+        switches = FREEROAMSETTING_SWITCHES_KEEP;
+    }
 
     for(int count = 0; count < Settings::Params::pageCount; ++count) {
 

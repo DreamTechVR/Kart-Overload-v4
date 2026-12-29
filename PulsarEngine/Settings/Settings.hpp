@@ -76,6 +76,10 @@ public:
     u8 GetUserSettingValue(UserType type, u32 setting) const;
     static void Create();
 
+    //MKWRO: P Switches and unlocked costumes (Gamemodes/FreeRoam/Switches.hpp)
+    static u32* GetSwitchWords() { return sInstance->rawBin->GetSection<MiscParams>().reserved; }
+    static void SaveSwitches() { sInstance->RequestSave(); }
+
 
 private:
     u16 totalTrophyCount[4];

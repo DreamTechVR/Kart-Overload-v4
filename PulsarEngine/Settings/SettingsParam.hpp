@@ -11,7 +11,7 @@ namespace Settings {
 class Params {
 public:
     static const int pulsarPageCount = 5;
-    static const int userPageCount = 1; //MKWRO: Item Rain
+    static const int userPageCount = 3; //MKWRO: Item Rain, Items, Free Roam
     static const int pageCount = pulsarPageCount + userPageCount;
 
     static const int maxRadioCount = 6; //per page, due to space
@@ -37,6 +37,8 @@ enum Type {
 //If you want to add settings to your packs, they go in this enum, and GetUserSettingValue should be used to obtain the value of a given setting
 enum UserType {
     SETTINGSTYPE_ITEMRAIN, //MKWRO
+    SETTINGSTYPE_ITEMS, //MKWRO
+    SETTINGSTYPE_FREEROAM, //MKWRO
 };
 
 }//namespace Settings
@@ -84,6 +86,26 @@ enum ItemRainSettings {
     SETTINGITEMRAIN_RADIO_BULLETS = 3,   //Enabled, Disabled
     SETTINGITEMRAIN_RADIO_MEGAS = 4,     //Enabled, Disabled
     SETTINGITEMRAIN_RADIO_STARS = 5,     //Enabled, Disabled
+};
+
+//MKWRO: Items page (user page 1)
+enum ItemsSettings {
+    SETTINGITEMS_RADIO_POW = 0, //Enabled, Disabled: every mode; friend rooms use the host's choice
+};
+
+enum ItemsSettingPow {
+    ITEMSSETTING_POW_ENABLED,
+    ITEMSSETTING_POW_DISABLED
+};
+
+//MKWRO: Free Roam page (user page 2). "Reset" is done when the settings are left, and turns itself back to "Keep"
+enum FreeRoamSettings {
+    SETTINGFREEROAM_RADIO_SWITCHES = 0, //Keep, Reset all switches
+};
+
+enum FreeRoamSettingSwitches {
+    FREEROAMSETTING_SWITCHES_KEEP,
+    FREEROAMSETTING_SWITCHES_RESET
 };
 
 enum ItemRainSettingFrequency {

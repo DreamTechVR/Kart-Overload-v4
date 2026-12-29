@@ -123,5 +123,10 @@ kmWrite32(0x80719920, 0x48000010);
 
 //disable THP and demo by blring SinglePlayer::CalcTitlePageNext
 kmWrite32(0x806fa738, 0x4e800020);
+
+/*MKWRO: the thread that decodes the cup and track preview videos had priority 20, the sound task thread that loads streamed songs has 23 (lower goes
+first). A custom menu song (BRSTM) then stopped on the cup and track pages whenever the videos needed all the CPU time. 25 = after the song*/
+kmWrite32(0x805514d0, 0x38600019); //li r3, 25, video that starts later than its first frame
+kmWrite32(0x80551508, 0x38600019); //li r3, 25
 }//namespace Sound
 }//namespace Pulsar

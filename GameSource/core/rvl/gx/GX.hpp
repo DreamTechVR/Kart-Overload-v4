@@ -20,6 +20,7 @@ GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0); and color is 
 void SetNumTexGens(u8 nr);
 void Begin(Primitive type, VtxFmt vtxfmt, u16 nverts);
 void SetCullMode(CullMode mode);
+void DrawDone(); //8016eab0 waits until the GPU has run every command sent
 void SetNumChans(u8 nChans);
 void SetChanCtrl(ChannelID chan, bool enable, ColorSrc amb_src, ColorSrc mat_src, u32 light_mask, DiffuseFn diff_fn, AttnFn attn_fn);
 void SetChanMatColor(ChannelID chan, Color color);

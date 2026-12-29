@@ -23,6 +23,7 @@ public:
 class MenuDriverModel : public MenuModel {
 public:
     enum State {
+        MENUDRIVERMODEL_STATE_IDLE = 0,
         MENUDRIVERMODEL_STATE_ONCHARSELECT = 1,
         MENUDRIVERMODEL_STATE_ONKARTSELECT = 2
     };
@@ -30,10 +31,8 @@ public:
     ~MenuDriverModel() override; //80830708 vtable 808d8c44
     void Init() override;  //0xc 8082f8f8
     void Update() override; //0x10 8082ff0c
-    void SwitchState(u8 playerId, State newState); //8082fb78 for example with state == 2, will switch to OnKartAnms
-    void Draw(u8 playerId); //80830a80 toggles chars not shown off so it only shows one model at a time
+    void SwitchState(s32 playerId, State newState); //8082fb78 playerId -1 = leave the vehicles alone, for example with state == 2, will switch to OnKartAnms
 
-    u8 unknown_0x4[4];
     State state; //0x8
     ModelTransformator* charSelTransformator; //0xC
     ModelTransformator* onKartTransformator; //0x10
@@ -41,6 +40,7 @@ public:
     u32 id; //0x18
     u8 unknown_0x1c[0x28 - 0x1c];
 }; //0x28
+size_assert(MenuDriverModel, 0x28);
 
 class MenuDriverModelMgr {
 public:
@@ -54,6 +54,7 @@ public:
     MenuDriverModelMgr(u8 playerCount); //80830180
     virtual ~MenuDriverModelMgr(); //80831bd4 vtable 808d8c38
     void Update(); //808307b0
+    void Draw(u8 playerId); //80830a80 toggles chars not shown off so it only shows one model at a time
     void TogglePlayerModel(u8 playerId, bool isVisible); //80830c3c
     void SetPlayerCharacter(u8 playerId, CharacterId id); //80830d00 updates players[id] values
     void PrepareDriverOnKartAnms(u8 playerId); //80830c64 prepares a new Transformator since the model has 2 "stances", alone and on a kart
@@ -68,8 +69,9 @@ public:
     Mii* miis; //0x44 one per player
     MiiHeadsModel* miiHeads; //0x48 one per player
     ToadetteHair* bangs; //0x4c
-    u32 unknown_0x50; //0x50
+    ToadetteHair* secondBangs; //0x50
 }; //0x54
+size_assert(MenuDriverModelMgr, 0x54);
 
 
 

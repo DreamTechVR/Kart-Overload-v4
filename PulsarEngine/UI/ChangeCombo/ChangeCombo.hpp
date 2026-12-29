@@ -36,17 +36,22 @@ public:
     u8 comboButtonState; //1 = randomize, 2 = change
 };
 
+//MKWRO: + / Start on character select rolled a random character and vehicle with manual drift, and broke the menus after it. true = like before
+static const bool RANDOM_COMBO_ON_START = false;
+
 class ExpCharacterSelect : public Pages::CharacterSelect {
 public:
     ExpCharacterSelect();
     void BeforeControlUpdate() override;
     void OnStartPress(u32 hudSlotId) override {
-        if(hudSlotId == 0) RandomizeCombo();
+        if(RANDOM_COMBO_ON_START && hudSlotId == 0) RandomizeCombo();
     }
     CharacterId randomizedCharIdx[2];
     CharacterId rolledCharIdx[2];
     s32 rouletteCounter;
-
+private:
+    void OnSwitchPress(u32 hudSlotId); //MKWRO: - / X / Z switches the character's costume
+    PtmfHolder_1A<ExpCharacterSelect, void, u32> onSwitchPressHandler;
 };
 
 class ExpBattleKartSelect : public Pages::BattleKartSelect {

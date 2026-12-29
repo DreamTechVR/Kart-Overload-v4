@@ -3,6 +3,7 @@
 #include <MarioKartWii/Race/RaceInfo/RaceInfo.hpp>
 #include <MarioKartWii/RKNet/RKNetController.hpp>
 #include <MarioKartWii/Item/ItemManager.hpp>
+#include <MarioKartWii/KMP/KMPManager.hpp>
 #include <MarioKartWii/Kart/KartPlayer.hpp>
 #include <MarioKartWii/Kart/KartMovement.hpp>
 #include <MarioKartWii/UI/Section/SectionMgr.hpp>
@@ -246,6 +247,24 @@ static void ToLocal(const Zone& z, float wx, float wy, float wz, float& lx, floa
 static const float SPAWN_PUSH = 1500.0f; //spawn this far past the plane, inside the new zone's tunnel
 static const float WALL_MARGIN = 700.0f; //keep the kart this far from the tunnel walls
 
+static void LoadZone(u32 idx) {
+    SetZone(idx);
+    switching = true;
+    SectionMgr* sectionMgr = SectionMgr::sInstance;
+    sectionMgr->SetNextSection(SECTION_TT, 0);
+    sectionMgr->RequestSceneChange(0, 0xFF);
+}
+
+void LoadZone(const char* file) {
+    if(switching) return;
+    for(u32 i = 0; i < zoneCount; ++i) {
+        if(strcmp(zones[i].file, file) != 0) continue;
+        transfer.pending = false; //the track's own start
+        LoadZone(i);
+        return;
+    }
+}
+
 static void SwitchZone(const Exit& exit, const Vec3& pos, const Vec3& dir) {
     const Zone& src = zones[curZone];
     const Zone& dst = zones[exit.to];
@@ -289,11 +308,7 @@ static void SwitchZone(const Exit& exit, const Vec3& pos, const Vec3& dir) {
     transfer.yaw = Atan2Deg(ndx, ndz);
     transfer.pending = true;
 
-    SetZone(exit.to);
-    switching = true;
-    SectionMgr* sectionMgr = SectionMgr::sInstance;
-    sectionMgr->SetNextSection(SECTION_TT, 0);
-    sectionMgr->RequestSceneChange(0, 0xFF);
+    LoadZone(exit.to);
 }
 
 //Lakitu's wrong-way sign: there is no course direction in Free Roam. Hooked at the start of
@@ -329,6 +344,27 @@ static void OnRaceLoad() {
 }
 static RaceLoadHook OnRaceLoadHook(OnRaceLoad);
 
+//Hand-modelled maps (2 and up) have far more respawn points than checkpoints: Lakitu uses the closest one.
+//RaceinfoPlayer::respawn is a signed byte, so at most 127 points.
+static void UseNearestRespawn(RaceinfoPlayer& player, const Vec3& pos) {
+    const KMP::Manager* kmp = KMP::Manager::sInstance;
+    if(kmp == nullptr || kmp->jgptSection == nullptr) return;
+    u32 count = kmp->jgptSection->pointCount;
+    if(count > 127) count = 127;
+    float best = 0.0f;
+    u32 bestIdx = 0;
+    for(u32 i = 0; i < count; ++i) {
+        const Vec3& p = kmp->jgptSection->holdersArray[i]->raw->position;
+        const float x = p.x - pos.x, y = p.y - pos.y, z = p.z - pos.z;
+        const float dist = x * x + y * y + z * z;
+        if(i == 0 || dist < best) {
+            best = dist;
+            bestIdx = i;
+        }
+    }
+    if(count != 0) player.respawn = bestIdx;
+}
+
 static void OnRaceFrame() {
     if(!IsActive()) return;
     Raceinfo* raceinfo = Raceinfo::sInstance;
@@ -342,6 +378,7 @@ static void OnRaceFrame() {
     if(kart == nullptr) return;
 
     const Vec3& pos = kart->GetPosition();
+    if(curMap >= 2 && raceinfo->players[0] != nullptr) UseNearestRespawn(*raceinfo->players[0], pos);
     const Zone& zone = zones[curZone];
     const u32 count = zone.exitCount < MAX_EXITS ? zone.exitCount : MAX_EXITS;
     for(u32 i = 0; i < count; ++i) {

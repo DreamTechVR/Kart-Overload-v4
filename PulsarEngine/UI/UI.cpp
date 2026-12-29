@@ -1,3 +1,5 @@
+#include <MarioKartWii/UI/Page/Other/Message.hpp>
+#include <UI/Costumes/Costumes.hpp>
 #include <MarioKartWii/UI/Page/RaceHUD/RaceHUD.hpp>
 #include <UI/UI.hpp>
 #include <PulsarSystem.hpp>
@@ -97,6 +99,17 @@ void ExpSection::CreatePulPages() {
             if(system->IsContext(PULSAR_HAW)) {
                 const SectionParams* sectionParams = SectionMgr::sInstance->sectionParams;
                 if(sectionParams->redWins < 2 && sectionParams->blueWins < 2) this->CreateAndInitPage(*this, ChooseNextTrack::id);
+            }
+            break;
+        case SECTION_MAIN_MENU_FROM_BOOT:        //0x3f
+        case SECTION_MAIN_MENU_FROM_RESET:       //0x40
+        case SECTION_MAIN_MENU_FROM_MENU:        //0x41
+        case SECTION_MAIN_MENU_FROM_NEW_LICENSE: //0x42
+        case SECTION_MAIN_MENU_FROM_LICENSE:     //0x43
+            //MKWRO: a costume was unlocked, the main menu says so
+            Costumes::CheckUnlocks();
+            if(Costumes::HasAnnouncement() && this->Get<Pages::MessageBoxTransparent>() == nullptr) {
+                this->CreateAndInitPage(*this, PAGE_MESSAGE_BOX_TRANSPARENT);
             }
             break;
         case SECTION_SINGLE_P_FROM_MENU:         //0x48

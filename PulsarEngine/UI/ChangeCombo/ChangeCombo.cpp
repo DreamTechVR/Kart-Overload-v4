@@ -1,6 +1,7 @@
 #include <core/nw4r/ut/Misc.hpp>
 #include <MarioKartWii/GlobalFunctions.hpp>
 #include <MarioKartWii/UI/Page/Other/SELECTStageMgr.hpp>
+#include <UI/Costumes/Costumes.hpp>
 #include <UI/ChangeCombo/ChangeCombo.hpp>
 #include <PulsarSystem.hpp>
 #include <Gamemodes/KO/KOMgr.hpp>
@@ -163,6 +164,15 @@ ExpCharacterSelect::ExpCharacterSelect() : rouletteCounter(-1) {
     randomizedCharIdx[1] = CHARACTER_NONE;
     rolledCharIdx[0] = CHARACTER_NONE;
     rolledCharIdx[1] = CHARACTER_NONE;
+    onSwitchPressHandler.subject = this;
+    onSwitchPressHandler.ptmf = &ExpCharacterSelect::OnSwitchPress;
+    this->controlsManipulatorManager.SetGlobalHandler(SWITCH_PRESS, onSwitchPressHandler, false, false);
+}
+
+void ExpCharacterSelect::OnSwitchPress(u32 hudSlotId) {
+    if(this->rouletteCounter > 0 || hudSlotId >= SectionMgr::sInstance->sectionParams->localPlayerCount) return;
+    if(!Costumes::Toggle(hudSlotId, this->models[hudSlotId].curCharacter)) return; //it has no costume: no sound either
+    this->PlaySound(SOUND_ID_BUTTON_PRESS, 0); //the confirm sound, for on and off
 }
 
 void ExpCharacterSelect::BeforeControlUpdate() {

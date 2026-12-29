@@ -32,6 +32,7 @@ enum Context {
     PULSAR_MIIHEADS,
     PULSAR_MODE_OTT,
     PULSAR_MODE_KO,
+    PULSAR_NOPOW, //MKWRO: no POW Blocks from item boxes
     PULSAR_CONTEXT_COUNT,
 };
 

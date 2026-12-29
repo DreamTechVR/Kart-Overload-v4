@@ -8,7 +8,7 @@ namespace FreeRoam {
 
 static const Exit exits_01[] = {
     { 1, {61991.0000f, 5450.0000f, 12941.0000f}, 1.0000f, 0.0000f, 0.0000f, 1.0000f, 2250.0000f, 2800.0000f }, // exit_01_02 -> GCN Luigi Circuit
-    { 13, {35520.0000f, 7342.0000f, 35734.0000f}, -0.0000f, 1.0000f, 1.0000f, 0.0000f, 2250.0000f, 2800.0000f }, // exit_01_00 -> Open Zone
+    { 14, {35520.0000f, 7342.0000f, 35734.0000f}, -0.0000f, 1.0000f, 1.0000f, 0.0000f, 2250.0000f, 2800.0000f }, // exit_01_00 -> Open Zone
     { 10, {13116.0000f, 5603.0000f, -47766.0000f}, 0.0000f, -1.0000f, 1.0000f, 0.0000f, 2250.0000f, 2800.0000f }, // exit_11_01 -> DK Summit
 };
 static const Exit exits_02[] = {
@@ -18,7 +18,7 @@ static const Exit exits_02[] = {
     { 8, {38006.0000f, 9725.3000f, -10779.0000f}, 1.0000f, -0.0000f, 0.0000f, 1.0000f, 2250.0000f, 2800.0000f }, // exit_09_02 -> Toad's Turnpike
 };
 static const Exit exits_03[] = {
-    { 13, {-49324.0000f, 1762.0000f, -19497.0000f}, -1.0000f, -0.0000f, 0.0000f, -1.0000f, 2250.0000f, 2800.0000f }, // exit_00_03 -> Open Zone
+    { 14, {-49324.0000f, 1762.0000f, -19497.0000f}, -1.0000f, -0.0000f, 0.0000f, -1.0000f, 2250.0000f, 2800.0000f }, // exit_00_03 -> Open Zone
     { 3, {12301.0000f, 4297.0000f, 38675.0000f}, -0.0000f, 1.0000f, 1.0000f, 0.0000f, 2250.0000f, 2800.0000f }, // exit_03_04 -> Peach Beach
     { 1, {-4636.0000f, 2527.0000f, -39825.0000f}, 0.0000f, -1.0000f, -1.0000f, 0.0000f, 2250.0000f, 2800.0000f }, // exit_02_03 -> GCN Luigi Circuit
     { 6, {70676.0000f, 1404.0000f, -11982.0000f}, 1.0000f, 0.0000f, 0.0000f, 1.0000f, 2250.0000f, 2800.0000f }, // exit_03_07 -> Daisy Circuit
@@ -46,7 +46,7 @@ static const Exit exits_08[] = {
     { 9, {7691.0000f, 12960.6000f, -22181.0000f}, 0.0000f, -1.0000f, 1.0000f, 0.0000f, 2250.0000f, 2800.0000f }, // exit_08_10 -> Airship Fortress
 };
 static const Exit exits_09[] = {
-    { 12, {60195.0000f, 929.9000f, 43207.0000f}, 0.0000f, 1.0000f, 1.0000f, -0.0000f, 2250.0000f, 2800.0000f }, // exit_00_09 -> Mountain
+    { 13, {60195.0000f, 929.9000f, 43207.0000f}, 0.0000f, 1.0000f, 1.0000f, -0.0000f, 2250.0000f, 2800.0000f }, // exit_00_09 -> Mountain
     { 1, {19092.0000f, 5956.9000f, -39043.0000f}, -0.0000f, -1.0000f, -1.0000f, 0.0000f, 2250.0000f, 2800.0000f }, // exit_09_02 -> GCN Luigi Circuit
     { 9, {-60668.0000f, 557.9000f, -4603.0000f}, -1.0000f, 0.0000f, -0.0000f, -1.0000f, 2250.0000f, 2800.0000f }, // exit_09_10 -> Airship Fortress
     { 10, {83082.0000f, 991.9000f, -4913.0000f}, 1.0000f, -0.0000f, -0.0000f, -1.0000f, 2250.0000f, 2800.0000f }, // exit_09_11 -> DK Summit
@@ -57,7 +57,7 @@ static const Exit exits_10[] = {
     { 7, {-594.0000f, 6473.2000f, -52808.0000f}, -0.0000f, -1.0000f, -1.0000f, 0.0000f, 2250.0000f, 2800.0000f }, // exit_08_10 -> Shroom Ridge
 };
 static const Exit exits_11[] = {
-    { 12, {9100.0000f, 4394.4000f, 145648.0000f}, -0.7071f, 0.7071f, -0.7071f, -0.7071f, 2250.0000f, 2800.0000f }, // exit_00_11 -> Mountain
+    { 13, {9100.0000f, 4394.4000f, 145648.0000f}, -0.7071f, 0.7071f, -0.7071f, -0.7071f, 2250.0000f, 2800.0000f }, // exit_00_11 -> Mountain
     { 0, {-21566.0000f, 580.4000f, -7018.0000f}, -0.0000f, -1.0000f, -1.0000f, 0.0000f, 2250.0000f, 2800.0000f }, // exit_11_01 -> Frappe Snowland
     { 8, {-57691.0000f, 1153.4000f, 26112.0000f}, -1.0000f, 0.0000f, -0.0000f, -1.0000f, 2250.0000f, 2800.0000f }, // exit_09_11 -> Toad's Turnpike
 };
@@ -73,7 +73,7 @@ static const Exit exits_open[] = {
     { 2, {58625.0000f, 195.0000f, -11172.0000f}, 1.0000f, 0.0000f, 0.0000f, -1.0000f, 2250.0000f, 2800.0000f }, // exit_00_03 -> Mario Circuit
 };
 
-static const u32 zoneCount = 15;
+static const u32 zoneCount = 17;
 
 static const Zone zones[zoneCount] = {
     { "01", N64_SHERBET_LAND, 1.0000f, 0.0000f, {57750.0000f, 0.0000f, 205750.0000f}, {-134.4297f, 4579.0000f, -6140.5469f}, exits_01, 3 }, //Frappe Snowland
@@ -88,15 +88,18 @@ static const Zone zones[zoneCount] = {
     { "10", GBA_BOWSER_CASTLE_3, -1.0000f, 0.0000f, {297500.0000f, 0.0000f, 127500.0000f}, {3091.0195f, 6473.2451f, -5183.2637f}, exits_10, 3 }, //Airship Fortress
     { "11", DK_SUMMIT, -1.0000f, 0.0000f, {45000.0000f, 0.0000f, 104500.0000f}, {4433.8018f, 518.3547f, 52607.3407f}, exits_11, 3 }, //DK Summit
     { "13", BOWSERS_CASTLE, 0.0000f, -1.0000f, {300750.0000f, 0.0000f, 41250.0000f}, {-2191.2598f, 4813.2817f, 4102.4160f}, exits_13, 1 }, //Bowser's Castle
+    { "meridian", LUIGI_CIRCUIT, 1.0000f, 0.0000f, {0.0000f, 0.0000f, 0.0000f}, {0.0000f, 0.0000f, 0.0000f}, nullptr, 0 }, //Meridian Bay
     { "mountain", WARIOS_GOLD_MINE, 1.0000f, 0.0000f, {161875.0000f, 0.0000f, 41250.0000f}, {0.0000f, 0.0000f, 0.0000f}, exits_mountain, 2 }, //Mountain
     { "open", MOO_MOO_MEADOWS, 1.0000f, 0.0000f, {63750.0000f, 0.0000f, 276875.0000f}, {0.0000f, 0.0000f, 0.0000f}, exits_open, 2 }, //Open Zone
+    { "rainbow", RAINBOW_ROAD, 1.0000f, 0.0000f, {0.0000f, 0.0000f, 0.0000f}, {0.0000f, 0.0000f, 0.0000f}, nullptr, 0 }, //N64 Rainbow Road
     { "sunbreak", GCN_MARIO_CIRCUIT, 1.0000f, 0.0000f, {0.0000f, 0.0000f, 0.0000f}, {0.0000f, 0.0000f, 0.0000f}, nullptr, 0 }, //Sunbreak Coast
 };
 
-static const u32 mapCount = 2;
+static const u32 mapCount = 3;
 static const Map maps[mapCount] = { //start zone, item boxes
     { 1, false }, //1: Linked tracks, starts in GCN Luigi Circuit
-    { 14, true }, //2: Sunbreak Coast, starts in Sunbreak Coast
+    { 16, true }, //2: Sunbreak Coast, starts in Sunbreak Coast
+    { 12, true }, //3: Meridian Bay, starts in Meridian Bay
 };
 
 }//namespace FreeRoam

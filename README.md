@@ -1,10 +1,12 @@
 # Mario Kart Wii: Retro Overload
 
-Source code for the game engine of [Mario Kart Wii: Retro Overload](https://www.mkwiiki.org/wiki/Mario_Kart_Wii:_Retro_Overload) (MKWRO) v2.0. It is built on [Pulsar](https://github.com/MelgMKW/Pulsar) 2.0.1 by MelgMKW. Tracks, models and music are not included.
+Source code for the game engine of [Mario Kart Wii: Retro Overload](https://www.mkwiiki.org/wiki/Mario_Kart_Wii:_Retro_Overload) (MKWRO) v2.1. It is built on [Pulsar](https://github.com/MelgMKW/Pulsar) 2.0.1 by MelgMKW. Tracks, models and music are not included.
 
 ## Added on top of Pulsar
 
-- **Free Roam (beta):** drive freely around large maps, with no laps or opponents (`PulsarEngine/Gamemodes/FreeRoam`)
+- **Free Roam:** drive freely around large maps, with no laps or opponents (`PulsarEngine/Gamemodes/FreeRoam`)
+- **P Switches:** challenges in Free Roam that unlock costumes (`PulsarEngine/Gamemodes/FreeRoam/Switches.cpp`)
+- **Costumes:** alternate outfits for characters, chosen on the character select screen, offline only (`PulsarEngine/UI/Costumes`)
 - **Item Rain:** items fall during offline VS races, with its own settings page (`PulsarEngine/Gamemodes/ItemRain`)
 - **Bowser's Shell:** a new item in its own slot, so no existing item is replaced (`PulsarEngine/Race/NewItems`)
 - **Console filter** for choosing cups in VS and Time Trials (`PulsarEngine/SlotExpansion/ConsoleFilter.cpp`)
@@ -22,11 +24,12 @@ You need Windows and CodeWarrior for Wii 1.7 (`mwcceppc.exe`), which is not incl
 
 - [MelgMKW](https://github.com/MelgMKW/Pulsar) for Pulsar
 - [Retro Rewind Team](https://github.com/Retro-Rewind-Team/rr-pulsar) and ZPL for the Item Rain code that MKWRO's version is adapted from
+- [Retro Rewind Team](https://github.com/Retro-Rewind-Team/rr-pulsar) for the custom characters code that the costumes on the character select screen are based on
 - Everyone credited in Pulsar's own README below
 
 ## License
 
-Pulsar is under the MIT License (see `LICENSE`). Item Rain is adapted from Retro Rewind, which is under the GNU GPL v3, so MKWRO as a whole is released under the GNU GPL v3 (see `LICENSE-GPL-3.0.txt`).
+Pulsar is under the MIT License (see `LICENSE`). Item Rain and part of the costume code are adapted from Retro Rewind, which is under the GNU GPL v3, so MKWRO as a whole is released under the GNU GPL v3 (see `LICENSE-GPL-3.0.txt`).
 
 ---
 
