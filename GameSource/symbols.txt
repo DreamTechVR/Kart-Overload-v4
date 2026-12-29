@@ -1892,6 +1892,7 @@ PostProcessVSTable__Q24Item12ItemSlotDataFPQ34Item12ItemSlotData13Probabilities 
 mkwroItemModeIsTT = 0x809c38bc
 mkwroItemModeIsVS = 0x809c38ba
 mkwroObjectsMgrCtor = 0x8082a38c
+mkwroObjectsMgrStore = 0x8082a7b8
 mkwroScenarioInit = 0x8052fb90
 mkwroInitRace = 0x805302c4
 mkwroEndLap = 0x805349b8

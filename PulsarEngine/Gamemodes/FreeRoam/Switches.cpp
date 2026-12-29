@@ -579,9 +579,20 @@ static Message UpdateBoss(const Switch& cur, Kart::Player& player) {
     return MESSAGE_RUNNING;
 }
 
+//ObjectsMgr::sInstance has no US address in versions.txt, and the PAL one crashed there. The game's own ObjectsMgr::CreateInstance has one,
+//and stores the new manager with "lis r31, high; stw r3, low(r31)": the address is taken from those two instructions, right in every region
+extern "C" const u32 mkwroObjectsMgrStore[2]; //8082a7b8
+static const ObjectsMgr* GetObjectsMgr() {
+    const u32 lis = mkwroObjectsMgrStore[0], stw = mkwroObjectsMgrStore[1];
+    if((lis >> 16) != 0x3FE0 || (stw >> 16) != 0x907F) return nullptr;
+    return *reinterpret_cast<const ObjectsMgr* const*>((lis << 16) + static_cast<s16>(stw & 0xFFFF));
+}
+
 static void FindGoombas(const Vec3& position) {
     goombaCount = 0;
-    const ObjectArray& objects = ObjectsMgr::sInstance->arrays[0];
+    const ObjectsMgr* mgr = GetObjectsMgr();
+    if(mgr == nullptr) return; //the switch does nothing then
+    const ObjectArray& objects = mgr->arrays[0];
     for(u32 i = 0; i < objects.count && goombaCount < MAX_GOOMBAS; ++i) {
         Object* object = objects.array[i];
         if(object->objId != OBJ_GOOMBA || GetDistance(object->position, position) > 20000.0f) continue;

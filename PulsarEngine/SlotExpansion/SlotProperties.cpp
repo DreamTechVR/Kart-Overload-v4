@@ -39,7 +39,10 @@ static bool PreventMHMatCrash(const Racedata& racedata) {
     nw4r::g3d::ResFile file;
     file.data = reinterpret_cast<nw4r::g3d::ResFileData*>(ArchiveMgr::sInstance->GetFile(ARCHIVE_HOLDER_COURSE, "course_model.brres", 0));
     nw4r::g3d::ResMdl mdl = file.GetResMdl("course");
-    for(int i = 0; i < 12; ++i) if(mdl.GetResMat(MHModelDirector::matNames[i]).data == nullptr) return false;
+    //MKWRO: = MHModelDirector::matNames, which has no US address
+    static const char* const matNames[12] = { "Goal_Merg", "Iwa", "Iwa_alfa", "Nuki_Ryoumen", "WallMerg00", "moon_kabe0000",
+        "moon_road00", "road", "road01", "road02", "road03", "siba00" };
+    for(int i = 0; i < 12; ++i) if(mdl.GetResMat(matNames[i]).data == nullptr) return false;
     return true;
 }
 kmCall(0x8078e1ec, PreventMHMatCrash);

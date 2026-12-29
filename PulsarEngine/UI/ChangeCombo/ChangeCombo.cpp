@@ -77,7 +77,7 @@ static void RandomizeCombo() {
     for(int hudId = 0; hudId < sectionParams->localPlayerCount; ++hudId) {
         const CharacterId character = random.NextLimited<CharacterId>(24);
         const u32 randomizedKartPos = random.NextLimited(12);
-        const KartId kart = kartsSortedByWeight[GetCharacterWeightClass(character)][randomizedKartPos];
+        const KartId kart = static_cast<KartId>(randomizedKartPos * 3 + GetCharacterWeightClass(character)); //MKWRO: = the game's kartsSortedByWeight, which has no US address
 
         sectionParams->characters[hudId] = character;
         sectionParams->karts[hudId] = kart;
