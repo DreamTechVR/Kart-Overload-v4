@@ -77,6 +77,8 @@ Gameplay:
 - Support for custom CC distribution
 - COOB (both kHacker35000vr's and Riidefi's versions)
 
+AI Usage
+- 2.0 and up has code written by Opus 5
 
 Network:
 - Rooms that can only be joined by people on the same pack (including the same version)
