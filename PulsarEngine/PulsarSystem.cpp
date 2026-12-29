@@ -13,6 +13,7 @@
 #include <Config.hpp>
 #include <SlotExpansion/CupsConfig.hpp>
 #include <core/egg/DVD/DvdRipper.hpp>
+#include <core/System/SystemManager.hpp>
 namespace Pulsar {
 
 System* System::sInstance = nullptr;
@@ -39,7 +40,7 @@ BootHook CreateSystem(System::CreateSystem, 0);
 System::System() :
     heap(RKSystem::mInstance.EGGSystem), taskThread(EGG::TaskThread::Create(8, 0, 0x4000, this->heap)),
     //Modes
-    koMgr(nullptr), ottHideNames(false) {
+    koMgr(nullptr), ottHideNames(false), rawLanguageBmg(nullptr) {
 }
 
 void System::Init(const ConfigFile& conf) {
@@ -84,7 +85,25 @@ void System::Init(const ConfigFile& conf) {
     this->rawBmg = EGG::Heap::alloc<BMGHeader>(confBMG->fileLength, 0x4, RootScene::sInstance->expHeapGroup.heaps[1]);
     memcpy(this->rawBmg, confBMG, confBMG->fileLength);
     this->customBmgs.Init(*this->rawBmg);
+    this->LoadLanguage();
     this->AfterInit();
+}
+
+//MKWRO: translations of the mod's own text, one BMG file per console language. No file (or another language) means English
+void System::LoadLanguage() {
+    const char* path;
+    switch(SystemManager::sInstance->gameLanguage) {
+        case 0: path = "Binaries/Japanese.bmg"; break;
+        case 2: path = "Binaries/German.bmg"; break;
+        case 3: path = "Binaries/French.bmg"; break;
+        case 4: path = "Binaries/Spanish.bmg"; break;
+        default: return;
+    }
+    BMGHeader* bmg = static_cast<BMGHeader*>(EGG::DvdRipper::LoadToMainRAM(path, nullptr, RootScene::sInstance->expHeapGroup.heaps[1],
+        EGG::DvdRipper::ALLOC_FROM_HEAD, 0, nullptr, nullptr));
+    if(bmg == nullptr) return;
+    this->languageBmgs.Init(*bmg);
+    this->rawLanguageBmg = bmg;
 }
 
 //IO

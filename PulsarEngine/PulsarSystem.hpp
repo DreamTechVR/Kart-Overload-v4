@@ -77,6 +77,10 @@ public:
 
     //BMG
     const BMGHolder& GetBMG() const { return customBmgs; }
+    const BMGHolder* GetLanguageBMG() const { //MKWRO: nullptr when the text is English
+        if(rawLanguageBmg == nullptr) return nullptr;
+        return &languageBmgs;
+    }
     /*
     #define PatchRegion(addr)\
         static inline u64 GetWiimmfiRegionStatic##addr(u64 src) {\
@@ -118,6 +122,9 @@ private:
     //Custom BMGS
     BMGHolder customBmgs;
     BMGHeader* rawBmg;
+    BMGHolder languageBmgs; //MKWRO: the same messages in the console's language, anything missing comes from customBmgs
+    BMGHeader* rawLanguageBmg;
+    void LoadLanguage();
 
 public:
     //string pool

@@ -10,6 +10,7 @@ Source code for the game engine of [Mario Kart Wii: Retro Overload](https://www.
 - **Item Rain:** items fall during offline VS races, with its own settings page (`PulsarEngine/Gamemodes/ItemRain`)
 - **Bowser's Shell:** a new item in its own slot, so no existing item is replaced (`PulsarEngine/Race/NewItems`)
 - **Item settings:** every item can be turned off on its own (`PulsarEngine/Race/NewItems/ItemToggles.cpp`)
+- **Languages:** the mod's own text in German, French, Spanish and Japanese (Japanese is not finished or tested on a Japanese disc), chosen by the console's language, with English as backup (`System::LoadLanguage` in `PulsarEngine/PulsarSystem.cpp`)
 - **Console filter** for choosing cups in VS and Time Trials (`PulsarEngine/SlotExpansion/ConsoleFilter.cpp`)
 - Settings and crash fixes
 
@@ -80,7 +81,7 @@ Gameplay:
 - COOB (both kHacker35000vr's and Riidefi's versions)
 
 AI Usage
-- 2.1 and up has code written by Opus 5
+- 2.0 and up has code written by Opus 5
 
 Network:
 - Rooms that can only be joined by people on the same pack (including the same version)

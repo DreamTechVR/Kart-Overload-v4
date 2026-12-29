@@ -293,6 +293,7 @@ void ChangeImage(LayoutUIControl& control, const char* paneName, const char* tpl
 enum BMGType {
     BMG_NORMAL,
     CUSTOM_BMG,
+    LANGUAGE_BMG, //MKWRO: translated text
     //CUP_TEXT
 };
 BMGType isCustom;
@@ -313,6 +314,14 @@ static int GetMsgIdxByBmgId(const BMGHolder& bmg, s32 bmgId) {
 
 static int GetMsgIdxById(const BMGHolder& normalHolder, s32 bmgId) {
 
+    const BMGHolder* language = System::sInstance->GetLanguageBMG();
+    if(language != nullptr) {
+        const int idx = GetMsgIdxByBmgId(*language, bmgId);
+        if(idx >= 0) {
+            isCustom = LANGUAGE_BMG;
+            return idx;
+        }
+    }
     int ret = GetMsgIdxByBmgId(System::sInstance->GetBMG(), bmgId);
     if(ret < 0) {
         isCustom = BMG_NORMAL;
@@ -354,7 +363,8 @@ wchar_t* GetMsg(const BMGHolder& normalHolder, s32 msgIdx) {
     }
     else {*/
     wchar_t* ret = nullptr;
-    if(isCustom == CUSTOM_BMG) ret = GetMsgByMsgIdx(System::sInstance->GetBMG(), msgIdx);
+    if(isCustom == LANGUAGE_BMG) ret = GetMsgByMsgIdx(*System::sInstance->GetLanguageBMG(), msgIdx);
+    else if(isCustom == CUSTOM_BMG) ret = GetMsgByMsgIdx(System::sInstance->GetBMG(), msgIdx);
     if(ret == nullptr) ret = GetMsgByMsgIdx(normalHolder, msgIdx);
     return ret;
     //}
@@ -370,7 +380,8 @@ const u8* GetFontIndex(const BMGHolder& bmg, s32 msgIdx) {
 const u8* GetFont(const BMGHolder& normalHolder, s32 msgIdx) {
     const u8* ret = nullptr;
     //if(isCustom == CUP_TEXT) msgIdx = 0;
-    if(isCustom == CUSTOM_BMG) ret = GetFontIndex(System::sInstance->GetBMG(), msgIdx);
+    if(isCustom == LANGUAGE_BMG) ret = GetFontIndex(*System::sInstance->GetLanguageBMG(), msgIdx);
+    else if(isCustom == CUSTOM_BMG) ret = GetFontIndex(System::sInstance->GetBMG(), msgIdx);
     if(ret == nullptr) ret = GetFontIndex(normalHolder, msgIdx);
     return ret;
 }
@@ -378,7 +389,8 @@ kmBranch(0x805f8d2c, GetFont);
 
 const wchar_t* GetCustomMsg(s32 bmgId) {
     const BMGHolder& bmg = System::sInstance->GetBMG();
-    return GetMsgByMsgIdx(bmg, GetMsgIdxById(bmg, bmgId));
+    const int idx = GetMsgIdxById(bmg, bmgId);
+    return GetMsgByMsgIdx(isCustom == LANGUAGE_BMG ? *System::sInstance->GetLanguageBMG() : bmg, idx);
 }
 void ResetMatColor(lyt::Pane* pane, u32 color) {
     lyt::Material* mat = pane->material;
