@@ -1,0 +1,2324 @@
+-- Mario Kart Wii (every version): first-person view from the driver's seat.
+--
+-- With Camera Anchor on (VR settings, or its hotkey), the VR camera sits at your driver's eyes,
+-- behind the steering wheel or the handlebar, at a life-size scale: the cockpit view of
+-- Wiicompiled VR (Mario Kart Wii's static recompilation), whose design this patch follows. The
+-- seat follows the kart's simulation, never the game's chase camera, and never the animated
+-- vehicle: the chassis bounces and spins when it is hit, the seat does not. It is placed with the
+-- camera the frame is drawn with (the game's camera state is a frame late at the interrupt: the
+-- view ran ahead of the kart by a frame of motion, sideways in drifts).
+-- - Your driver's body sits still in the seat, in the pose it drives straight with (as Wiicompiled's
+--   seated torso): its animations lean it 25 to 40 cm into drifts and turns and back on a boost,
+--   which took the body out from under the view. "Your driver in turns" can let it lean. Its hands
+--   still turn the wheel or the handlebar: they go where the game's animation puts them in the
+--   kart, at the end of arms solved from the shoulders that sit still. The kart's wheel, which the
+--   game draws still, turns with them.
+-- - The race's intro (the course preview) keeps the game's camera; first person starts with the
+--   countdown.
+-- - Clicking the right thumbstick switches between first person and the game's camera, for the
+--   race in progress only; the next race starts on the default camera.
+-- - As a Bullet Bill the game's camera returns, unless "Bullet Bill" says to ride inside.
+-- - Your driver's head is hidden while the view is in it (or the whole driver, or nothing).
+-- - Split-screen races, spectating and the menus keep the game's camera.
+--
+-- Memory (PAL RMCP01 addresses, from Wiicompiled VR and the Mario Kart Wii decompilation; the
+-- other versions' from Wiicompiled's and mkw-sp's region tables; the objects' layouts are the
+-- same). PAL and NTSC-U were checked live, NTSC-J and NTSC-K were not:
+-- - RaceConfig [809BD728]: + 0x24 the race's players (u8), + 0x26 its local players (u8),
+--   + 0xB84 the racer shown on the first screen (u8), + 0x38 + i * 0xF0 racer i's type (u32,
+--   0 = a local player).
+-- - RaceManager [809BD730] + 0x28: the race's stage (0 the course preview, 1 the countdown).
+-- - KartObjectManager [809C18F8] + 0x20: the karts; [kart] is its accessor:
+--   + 0x00 KartSettings (+ 0 is a bike, + 0x1C the driver's seat: height and depth),
+--   + 0x04 KartState (+ 0x08 bit 22 a trick; + 0x0C bit 27 a Bullet Bill; + 0x88 the steering),
+--   + 0x08 the body (+ 0x1C its animated matrix, + 0x90 the physics: + 0x9C its pose, + 4 the
+--   dynamics, + 0x68 the position; + 0xA8 and + 0xD8 the hands' grips on the wheel, in the body's
+--   frame; + 0x238 a bike's handlebar, its matrix at + 0x1C; + 0x7C its models, + 0x0C the MDL0),
+--   + 0x14 the driver (+ 0x6C its models, + 0x78 its placement in the kart, + 0x100 a Mii's head),
+--   + 0x28 the movement (+ 0x5C the driving direction, without spins and tricks; + 0x164 the
+--   player's scale: a lightning strike, a mega mushroom),
+--   + 0x2C the damage (+ 0x1C its type, all ones while undamaged).
+-- - The driver's models: + 0x0C the MDL0, + 0x14 and + 0x18 two g3d ScnMdl (each behind a
+--   pointer), drawn in turn, one frame each (+ 0x10 the current one). A ScnMdl: + 0xE8 its MDL0,
+--   + 0xEC its bones' world matrices, + 0xF4 their view matrices. The head bone is "face_1"; the
+--   eyes are the vertices of the position array named "..._eye..." (not a Mii's), in its space.
+-- - A Mii's head (driver + 0x100) has the same layout, its models' view matrix at + 0x110.
+-- - The frame drawn after a video interrupt shows the simulation that interrupt reads: the
+--   kart's position as the driver's view matrices are computed is the one read there, and so is
+--   the camera they are computed with.
+-- - g3d's view matrix function 80066AA0: r3 the view matrices to compute (a model's buffers in
+--   turn: ScnMdl + 0x100 their number, + 0x101 the current one, + 0x102 the matrices), r5 the
+--   world matrices they come from, r7 their number, r8 the camera (a copy on the stack). The game
+--   poses the driver's model from its animation just before, and reads and writes its world
+--   matrices at other times: a pose to hold goes in the patch's own memory. The drivers have 15
+--   to 20 matrices (one per bone, Rosalina's 19 with a blend of leg bones), Peach and Daisy the
+--   most: their head has two hair bones (d_hair, p_hair). Every driver's arms are the same three
+--   bones a side, with none under the wrist: arm_l1, arm_l2, wrist_l1 (and _r).
+-- - 802BBAB4: g3d's camera state: + 2 the bank (u16), the race camera's world -> view matrix at
+--   + bank + 0x34, written as the frame is drawn: at the interrupt it is the frame before's, by
+--   a frame of the chase camera's motion behind. The view cave copies the camera of the
+--   driver's view matrices instead; this one stands in while the driver is not drawn.
+-- - The hiding caves change view matrices only, after the game computed them for the GPU, so
+--   nothing the game itself reads changes: 80066D70 in the g3d function that computes a model's
+--   view matrices (80066AA0), and 800C0AA4 in the one that sets a Mii head's (800C0A70). The view
+--   cave at the start of 80066AA0 (80066AA4) only reads the game's memory, and changes the
+--   function's arguments for the driver's model while it sits still.
+--
+-- Changed for Mario Kart Wii: Retro Overload (2026-12-29), from DolphinXR v0.6.6's version 1.4:
+-- your own hands steer by the wheel and move your driver's (the section "Your own hands on the
+-- wheel"), and races of up to 100 racers have the cockpit too (it was 12).
+--
+-- SPDX-License-Identifier: GPL-2.0-or-later
+
+patch = {
+  title = "First-person cockpit + hands on the wheel",
+  author = "DolphinXR, MKWRO",
+  version = "1.4-mkwro4",
+  description = "With Camera Anchor on, the VR camera is at your driver's eyes, behind the wheel, "
+    .. "at life size; it follows the kart, not the game's camera. The right thumbstick click "
+    .. "switches to the game's camera for the race. Squeeze the grips to steer by the wheel with "
+    .. "your own hands, or use the thumbstick. For every version of Mario Kart Wii.",
+  -- Every version, and the mods, which have IDs of their own (RMCEA2...).
+  games = {"RMC"},
+  -- The heading frame, the caves and their data, the draw's camera, the seated pose (POSE_MAX
+  -- matrices).
+  scratch = 0x7D0,
+  reserve = {{0x80003A00, 0x80003AB8}},
+  -- Camera anchors of earlier profiles ("Element Draw 61": Mario Kart Midnight's).
+  conflicts = {texture = {"Mario Face"}, elements = {"Element Draw 61"}},
+  settings = {
+    {name = "steering", label = "Steering", type = "choice",
+     options = {"Hands on the wheel, or thumbstick", "Thumbstick only"}, default = 0,
+     description = "Hands on the wheel: squeeze both grips and turn your hands like a steering "
+       .. "wheel, or reach for the wheel and turn it with one. Let go to use the thumbstick."},
+    {name = "full_turn", label = "Wheel: full turn at", unit = "degrees", default = 60, min = 25,
+     max = 120, step = 5, description = "How far you turn the wheel to steer all the way. Lower is "
+       .. "quicker. A bike's handlebar needs a third less."},
+    {name = "dead_zone", label = "Wheel: dead zone", unit = "degrees", default = 4, min = 0,
+     max = 15, step = 1, description = "How far the wheel turns before the kart does."},
+    {name = "own_hands", label = "Your driver's hands follow yours", type = "bool", default = true,
+     description = "While you steer with your hands. Off: they stay on the wheel."},
+    {name = "hand_items", label = "Items in your right hand", type = "bool", default = true,
+     description = "Your item is in your right hand while it is off the wheel. Squeeze the grip, "
+       .. "swing and let go to throw shells, bananas, Bob-ombs and Fake Item Boxes; the others are "
+       .. "used with the item button. Needs Mario Kart Wii: Retro Overload with VR items."},
+    {name = "default_camera", label = "Default camera", type = "choice",
+     options = {"First person", "Game camera"}, default = 0,
+     description = "The camera each race starts on, once its intro is over."},
+    {name = "click", label = "Right thumbstick click switches the camera", type = "bool",
+     default = true,
+     description = "For the race in progress only. Leave it off if the click is bound to a game "
+       .. "button (the Quest Touch GameCube profile binds it to Z)."},
+    {name = "rotation", label = "View rotation", type = "choice",
+     options = {"Level", "Climb", "Full"}, default = 1,
+     description = "Level: the horizon stays level, the view turns with the kart. Climb: slopes "
+       .. "and wheelies tip the view too, banking never rolls it. Full: the kart's whole "
+       .. "orientation, banking included."},
+    {name = "lean", label = "Your driver in turns", type = "choice",
+     options = {"Sits still", "Leans, the view with it", "Leans, the view stays"}, default = 0,
+     description = "Sits still: your driver's body keeps the pose it drives straight with, so it "
+       .. "stays under the view. Leans, the view with it: the view follows "
+       .. "its sideways lean in turns and drifts (20 to 40 cm). Leans, the view stays: the body "
+       .. "leans away from the view."},
+    {name = "hands", label = "Its hands turn the wheel", type = "bool", default = true,
+     description = "The hands steer as the game animates them, and the kart's wheel turns with "
+       .. "them (it never turns in the game). Off: the wheel stays still, and so do the hands of "
+       .. "a driver that sits still."},
+    {name = "hide", label = "Hide", type = "choice",
+     options = {"The driver's head", "The whole driver", "Nothing"}, default = 0,
+     description = "Your own driver only, while the view is in the seat."},
+    {name = "bike_body", label = "On a bike, show only its arms", type = "bool", default = true,
+     description = "Your driver leans over the handlebar, so its back would hide it from the seat."},
+    {name = "shake", label = "Hold still (no engine shake)", type = "choice",
+     options = {"Every kart", "Your kart", "Off"}, default = 0,
+     description = "While you are in the seat. The game shakes the karts up and down with their "
+       .. "engines, which is uncomfortable in VR. It does not change how they drive."},
+    {name = "bullet", label = "Bullet Bill", type = "choice",
+     options = {"Game camera", "Ride inside"}, default = 0},
+    {name = "upm", label = "World scale", unit = "units/m", default = 100, min = 50, max = 250,
+     step = 5,
+     description = "Game units per meter at the driver's seat; tall characters and a mega "
+       .. "mushroom enlarge it."},
+    {name = "up", label = "Up", unit = "m", default = 0, min = -0.3, max = 0.3, step = 0.01},
+    {name = "forward", label = "Forward", unit = "m", default = 0, min = -0.3, max = 0.3,
+     step = 0.01},
+  },
+}
+
+-- The addresses of each version (the objects' layouts are the same). A mod keeps those of the
+-- version it was made from, whatever its ID.
+local REGIONS = {
+  {name = "PAL", race_config = 0x809BD728, race_manager = 0x809BD730, karts = 0x809C18F8,
+   camera = 0x802BBAB4, body_hook = 0x80066D70, face_hook = 0x800C0AA4, view_hook = 0x80066AA4},
+  {name = "NTSC-U", race_config = 0x809B8F68, race_manager = 0x809B8F70, karts = 0x809BD110,
+   camera = 0x802B7734, body_hook = 0x80066CD0, face_hook = 0x800C0A04, view_hook = 0x80066A04},
+  {name = "NTSC-J", race_config = 0x809BC788, race_manager = 0x809BC790, karts = 0x809C0958,
+   camera = 0x802BB434, body_hook = 0x80066C90, face_hook = 0x800C09C4, view_hook = 0x800669C4},
+  {name = "NTSC-K", race_config = 0x809ABD68, race_manager = 0x809ABD70, karts = 0x809AFF38,
+   camera = 0x802A9AB4, body_hook = 0x80066DD0, face_hook = 0x800C0B04, view_hook = 0x80066B04},
+}
+
+local MDL0 = 0x4D444C30
+local BULLET_BILL = 1 << 27
+local TRICK = 1 << 22
+local ROTATIONS = {"Level", "Climb", "Full"}
+
+local S = mem.scratch
+local HEADING = S + 0x00          -- the heading frame (12 floats)
+local ARMED = S + 0x30            -- not 0: the caves hide
+local TARGET = S + 0x34           -- where the hidden matrices go: the head's, as a byte offset
+local SLOTS = S + 0x38            -- the body's 2 models: view matrices start, end, ids 0-31, 32-63
+local SLOT_SIZE = 0x10
+local SLOT_COUNT = 2
+local FACES = S + 0x58            -- a Mii's 2 face models: the address of their view matrix
+local BODY_CAVE = S + 0x60
+local FACE_CAVE = S + 0x150
+-- The driver's draw: + 0 the seated pose's matrices (0: the game's pose), + 4 and + 0xC its two
+-- models' view matrix buffers (start, end), + 0x14 the kart body's matrix, + 0x18 the player's
+-- scale (3 floats), + 0x24 not 0 once the driver's view matrices were computed since the last
+-- field (the cave writes their address).
+local HOLD = S + 0x1B0
+local DRAWN = HOLD + 0x24
+local CAMERA = S + 0x1E0          -- the camera the driver's view matrices were computed with
+local HOLD_CAMERA = CAMERA + 0x30 -- the camera times the kart's body and scale, at the draw
+local VIEW_CAVE = S + 0x240
+local POSE = S + 0x380            -- the seated pose: the driver's matrices in the kart body's frame
+local POSE_MAX = 23               -- drivers have 15 to 20 (Peach and Daisy 20, Rosalina 19)
+
+local region = nil
+
+-- ---- Small matrix helpers (GameCube Mtx, rows first, 1-based) ----
+
+local function transform(m, x, y, z)
+  return m[1] * x + m[2] * y + m[3] * z + m[4], m[5] * x + m[6] * y + m[7] * z + m[8],
+         m[9] * x + m[10] * y + m[11] * z + m[12]
+end
+
+-- A world point in the frame m (any invertible 3x3, scale included), or nil.
+local function to_local(m, x, y, z)
+  local ax, ay, az = m[1], m[5], m[9]
+  local bx, by, bz = m[2], m[6], m[10]
+  local cx, cy, cz = m[3], m[7], m[11]
+  -- b x c, c x a, a x b
+  local bcx, bcy, bcz = by * cz - bz * cy, bz * cx - bx * cz, bx * cy - by * cx
+  local cax, cay, caz = cy * az - cz * ay, cz * ax - cx * az, cx * ay - cy * ax
+  local abx, aby, abz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+  local det = ax * bcx + ay * bcy + az * bcz
+  if not (math.abs(det) > 1e-6) then
+    return nil
+  end
+  local dx, dy, dz = x - m[4], y - m[8], z - m[12]
+  return (bcx * dx + bcy * dy + bcz * dz) / det, (cax * dx + cay * dy + caz * dz) / det,
+         (abx * dx + aby * dy + abz * dz) / det
+end
+
+-- a * b (3x4 affine matrices, rows first).
+local function compose(a, b)
+  local r = {}
+  for i = 0, 2 do
+    local a1, a2, a3, a4 = a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], a[i * 4 + 4]
+    r[i * 4 + 1] = a1 * b[1] + a2 * b[5] + a3 * b[9]
+    r[i * 4 + 2] = a1 * b[2] + a2 * b[6] + a3 * b[10]
+    r[i * 4 + 3] = a1 * b[3] + a2 * b[7] + a3 * b[11]
+    r[i * 4 + 4] = a1 * b[4] + a2 * b[8] + a3 * b[12] + a4
+  end
+  return r
+end
+
+-- The inverse of a 3x4 affine matrix, or nil.
+local function invert(m)
+  local a, b, c = m[1], m[2], m[3]
+  local d, e, f = m[5], m[6], m[7]
+  local g, h, i = m[9], m[10], m[11]
+  local A, B, C = e * i - f * h, f * g - d * i, d * h - e * g
+  local det = a * A + b * B + c * C
+  if not (math.abs(det) > 1e-6) then
+    return nil
+  end
+  local r = {A / det, (c * h - b * i) / det, (b * f - c * e) / det, 0,
+             B / det, (a * i - c * g) / det, (c * d - a * f) / det, 0,
+             C / det, (b * g - a * h) / det, (a * e - b * d) / det, 0}
+  for row = 0, 2 do
+    r[row * 4 + 4] = -(r[row * 4 + 1] * m[4] + r[row * 4 + 2] * m[8] + r[row * 4 + 3] * m[12])
+  end
+  return r
+end
+
+local function finite(...)
+  for i = 1, select("#", ...) do
+    local v = select(i, ...)
+    if not v or v ~= v or v == math.huge or v == -math.huge then
+      return false
+    end
+  end
+  return true
+end
+
+-- The n numbers of t are all finite.
+local function finite_t(t, n)
+  for i = 1, n do
+    local v = t[i]
+    if not v or v ~= v or v == math.huge or v == -math.huge then
+      return false
+    end
+  end
+  return true
+end
+
+local function str(address, limit)
+  local t = {}
+  for i = 0, limit - 1 do
+    local c = mem.u8(address + i)
+    if not c or c == 0 then
+      break
+    end
+    t[#t + 1] = string.char(c)
+  end
+  return table.concat(t)
+end
+
+-- ---- The hiding caves ----
+
+local function scratch_base()
+  local hi = (S >> 16) & 0xFFFF
+  if hi >= 0x8000 then hi = hi - 0x10000 end
+  return string.format("lis r12, %d\nori r12, r12, 0x%X\n", hi, S & 0xFFFF) ..
+         string.format("lwz r0, 0x%X(r12)\ncmpwi r0, 0\nbeq done\n", ARMED - S)
+end
+
+-- Collapses a 3x4 matrix at r to its translation: its vertices fall on one point.
+local function zero_rotation(r, zero)
+  local t = {}
+  for _, o in ipairs({0, 4, 8, 16, 20, 24, 32, 36, 40}) do
+    t[#t + 1] = string.format("stw %s, %d(%s)\n", zero, o, r)
+  end
+  return table.concat(t)
+end
+
+-- 80066D70: a g3d model's view matrices are done (r15 the array, r19 their number), its normal
+-- matrices too, and are about to be flushed for the GPU. For a model of SLOTS (r15 in
+-- [start, end)), the matrices whose bit is set lose their rotation and all take the translation
+-- of the matrix at TARGET (the head's): their vertices fall on one point. Each on its own
+-- translation, a triangle whose corners hang from three hidden bones stayed, between their
+-- origins (Peach's and Daisy's head and two hair bones: a triangle in the view).
+local function body_cave(hook)
+  return scratch_base() ..
+    string.format("li r11, 0x%X\n", SLOTS - S) ..
+    "slot:\nlwzx r3, r12, r11\naddi r10, r11, 4\nlwzx r4, r12, r10\n" ..
+    "cmplw r15, r3\nblt next\ncmplw r15, r4\nbge next\n" ..
+    "addi r10, r11, 8\nlwzx r5, r12, r10\naddi r10, r11, 12\nlwzx r6, r12, r10\n" ..
+    string.format("lwz r10, 0x%X(r12)\nadd r10, r15, r10\n", TARGET - S) ..
+    "lwz r3, 12(r10)\nlwz r4, 28(r10)\nlwz r10, 44(r10)\n" ..
+    "mr r7, r15\nli r8, 0\nli r9, 0\n" ..
+    "id:\ncmplw r8, r19\nbge next\ncmplwi r8, 64\nbge next\ncmplwi r8, 32\nbge high\n" ..
+    "srw r0, r5, r8\nb test\nhigh:\naddi r0, r8, -32\nsrw r0, r6, r0\n" ..
+    "test:\nandi. r0, r0, 1\nbeq skip\n" .. zero_rotation("r7", "r9") ..
+    "stw r3, 12(r7)\nstw r4, 28(r7)\nstw r10, 44(r7)\n" ..
+    "skip:\naddi r7, r7, 48\naddi r8, r8, 1\nb id\n" ..
+    string.format("next:\naddi r11, r11, 0x%X\ncmplwi r11, 0x%X\nblt slot\n", SLOT_SIZE,
+                  SLOTS - S + SLOT_COUNT * SLOT_SIZE) ..
+    string.format("done:\nmr r3, r15\nb `0x%X`\n", hook + 4)
+end
+
+-- 800C0AA4: a Mii head model's view matrix was just set (r31 points to it, its normal matrix
+-- follows): the face models of FACES lose its rotation.
+local function face_cave(hook)
+  return scratch_base() ..
+    string.format("lwz r0, 0x%X(r12)\ncmplw r31, r0\nbeq zero\n", FACES - S) ..
+    string.format("lwz r0, 0x%X(r12)\ncmplw r31, r0\nbne done\n", FACES - S + 4) ..
+    "zero:\nli r0, 0\n" .. zero_rotation("r31", "r0") ..
+    string.format("done:\nlwz r0, 0x14(r1)\nb `0x%X`\n", hook + 4)
+end
+
+-- 80066AA4, at the start of the same function. For the driver's model (r3 in one of HOLD's two
+-- ranges): the camera (r8) is copied to CAMERA, the anchor's (the matrix the game's camera state
+-- holds at the video interrupt is the frame before's). Holding a pose, the world matrices become
+-- the seated pose (r5) and the camera becomes camera * body * scale (r8, computed here from the
+-- kart body's matrix as the game is drawing it): view matrices and normal matrices then place the
+-- seated driver in the kart of this frame.
+local function view_cave(hook)
+  local hi = (S >> 16) & 0xFFFF
+  if hi >= 0x8000 then hi = hi - 0x10000 end
+  local h = HOLD - S
+  local t = {string.format("lis r12, %d\nori r12, r12, 0x%X\n", hi, S & 0xFFFF),
+    string.format("lwz r0, 0x%X(r12)\ncmplw r3, r0\nblt second\n", h + 4),
+    string.format("lwz r0, 0x%X(r12)\ncmplw r3, r0\nblt driver\n", h + 8),
+    string.format("second:\nlwz r0, 0x%X(r12)\ncmplw r3, r0\nblt done\n", h + 12),
+    string.format("lwz r0, 0x%X(r12)\ncmplw r3, r0\nbge done\n", h + 16),
+    string.format("driver:\nstw r3, 0x%X(r12)\naddi r11, r12, 0x%X\n", DRAWN - S, CAMERA - S),
+    string.format("lwz r0, 0x%X(r12)\ncmpwi r0, 0\nbne hold\n", h),
+    "li r12, 44\ncopy:\nlwzx r0, r8, r12\nstwx r0, r11, r12\naddic. r12, r12, -4\nbge copy\n" ..
+    "b done\n",
+    string.format("hold:\nlwz r5, 0x%X(r12)\nli r0, 3\nmtctr r0\n", h + 20),
+    "row:\nlfs f9, 0(r8)\nlfs f10, 4(r8)\nlfs f11, 8(r8)\nlfs f12, 12(r8)\n" ..
+    "stfs f9, 0(r11)\nstfs f10, 4(r11)\nstfs f11, 8(r11)\nstfs f12, 12(r11)\n"}
+  for column = 0, 3 do
+    local c = column * 4
+    t[#t + 1] = string.format("lfs f0, %d(r5)\nfmuls f13, f9, f0\nlfs f0, %d(r5)\n" ..
+                              "fmadds f13, f10, f0, f13\nlfs f0, %d(r5)\nfmadds f13, f11, f0, f13\n",
+                              c, 16 + c, 32 + c)
+    if column < 3 then
+      t[#t + 1] = string.format("lfs f0, 0x%X(r12)\nfmuls f13, f13, f0\n", h + 24 + c)
+    else
+      t[#t + 1] = "fadds f13, f13, f12\n"
+    end
+    t[#t + 1] = string.format("stfs f13, %d(r11)\n", HOLD_CAMERA - CAMERA + c)
+  end
+  t[#t + 1] = "addi r8, r8, 16\naddi r11, r11, 16\nbdnz row\n"
+  t[#t + 1] = string.format("lwz r5, 0x%X(r12)\naddi r8, r12, 0x%X\n", h, HOLD_CAMERA - S)
+  t[#t + 1] = string.format("done:\nmflr r0\nb `0x%X`\n", hook + 4)
+  return table.concat(t)
+end
+
+-- Each hook: its address, the word it replaces, the code around it (relative to it, the same in
+-- both regions), its cave.
+local hooks = {}
+
+-- Where the branch at the hook goes, or nil.
+local function branch_target(hook, word)
+  if not word or word & 0xFC000003 ~= 0x48000000 then
+    return nil
+  end
+  local offset = word & 0x03FFFFFC
+  if offset >= 0x02000000 then offset = offset - 0x04000000 end
+  return (hook.at + offset) & 0xFFFFFFFF
+end
+
+-- A branch to a patch's cave (below 0x80003100, where the game never branches): this patch's,
+-- or an earlier version's that a savestate kept, whose caves were elsewhere.
+local function cave_branch(hook, word)
+  local target = branch_target(hook, word)
+  return target ~= nil and target >= 0x80001800 and target < 0x80003100
+end
+
+-- Whether the game's code is around a hook. A check's third number masks the word: a call's
+-- distance is not the same in every version.
+local function signature_fits(hook)
+  for _, check in ipairs(hook.signature) do
+    local word = mem.u32(hook.at + check[1])
+    if not word or word & (check[3] or 0xFFFFFFFF) ~= check[2] then
+      return false
+    end
+  end
+  return true
+end
+
+local function install()
+  for _, hook in ipairs(hooks) do
+    local word = mem.u32(hook.at)
+    local ok = signature_fits(hook) and (word == hook.original or cave_branch(hook, word))
+    if not ok then
+      if hook.installed then warn("the game's code changed at", mem.hex(hook.at), ": its cave is off") end
+      hook.installed = false
+    else
+      if not hook.words then
+        local words, err = asm.assemble(hook.text(hook.at), hook.cave)
+        if not words then error("assembling the cave: " .. err) end
+        assert(hook.cave + #words * 4 <= hook.cave_end, "a cave does not fit in its space")
+        hook.words = words
+      end
+      local changed = mem.ensure_code(hook.cave, hook.words)
+      changed = mem.ensure_code(hook.at, asm.branch(hook.at, hook.cave)) or changed
+      if changed then log("cave installed at", mem.hex(hook.at)) end
+      hook.installed = true
+    end
+  end
+end
+
+local function uninstall()
+  for _, hook in ipairs(hooks) do
+    if branch_target(hook, mem.u32(hook.at)) == hook.cave then
+      mem.write_code(hook.at, hook.original)
+    end
+    hook.installed = false
+  end
+end
+
+local function installed()
+  return hooks[1] ~= nil and hooks[1].installed
+end
+
+-- What the caves were last told to hide (written again when it changes, or every second).
+local armed = nil
+
+local function disarm()
+  armed = nil
+  if S ~= 0 then
+    mem.write_u32(ARMED, 0)
+    for i = 0, SLOT_COUNT - 1 do
+      mem.write_u32(SLOTS + i * SLOT_SIZE, 0)
+      mem.write_u32(SLOTS + i * SLOT_SIZE + 4, 0)
+    end
+    mem.write_u32(FACES, 0)
+    mem.write_u32(FACES + 4, 0)
+    mem.write_u32(TARGET, 0)
+    mem.write_u32(HOLD, 0)
+  end
+end
+
+-- ---- The driver's model: its head, its eyes, the matrices to hide ----
+
+-- What the patch knows of the driver model it last read (keyed by its MDL0).
+local model = nil
+
+-- The bone tree and the eye array of a driver's MDL0.
+local function read_model(mdl)
+  if not mdl or not mem.valid(mdl, 0x50) or mem.u32(mdl) ~= MDL0 then
+    return nil
+  end
+  local version = mem.u32(mdl + 8)
+  if version < 8 or version > 11 then
+    return nil
+  end
+  local m = {mdl = mdl, head = nil, head_id = nil, count = 0}
+  -- The bones: each one's matrix and parent; the head is "face_1" (or "head").
+  local dic = mdl + mem.u32(mdl + 0x14)
+  local n = mem.u32(dic + 4) or 0
+  if n == 0 or n > 128 or not mem.valid(dic, 8 + (n + 1) * 16) then
+    return nil
+  end
+  local nodes, by_name = {}, {}
+  for i = 1, n do
+    local e = dic + 8 + i * 16
+    local name = str(dic + mem.s32(e + 8), 32)
+    local node = dic + mem.s32(e + 12)
+    if mem.valid(node, 0xA0) then
+      local parent = mem.s32(node + 0x5C)
+      nodes[#nodes + 1] = {node = node, id = mem.u32(node + 0x10),
+                           parent = parent ~= 0 and node + parent or nil}
+      by_name[name] = mem.u32(node + 0x10)
+      if not m.head and (name == "face_1" or name == "head" or name == "head1" or name == "face") then
+        m.head = node
+        m.head_id = mem.u32(node + 0x10)
+      end
+    end
+  end
+  -- The matrices: the length of the matrix-to-node table (its offset at + 0x24 of the model's
+  -- info, which follows the section offsets and the name).
+  local info = mdl + (version >= 10 and 0x4C or 0x40)
+  local table_offset = mem.s32(info + 0x24)
+  m.count = table_offset and mem.u32(info + table_offset) or 0
+  if m.count == 0 or m.count > 64 then
+    m.count = #nodes
+  end
+  -- The head and every bone under it (hair, a cap, a tongue) are hidden with "the head".
+  m.head_ids = {}
+  if m.head then
+    for _, b in ipairs(nodes) do
+      local p, depth = b.node, 0
+      while p and depth < 32 do
+        if p == m.head then
+          m.head_ids[#m.head_ids + 1] = b.id
+          break
+        end
+        local parent = mem.s32(p + 0x5C)
+        p = parent and parent ~= 0 and p + parent or nil
+        depth = depth + 1
+      end
+    end
+  end
+  -- The arms: the matrices of the shoulder, the elbow and the wrist, left then right.
+  m.arms = {}
+  for i, names in ipairs({{"arm_l1", "arm_l2", "wrist_l1"}, {"arm_r1", "arm_r2", "wrist_r1"}}) do
+    local ids = {}
+    for k, name in ipairs(names) do
+      ids[k] = by_name[name]
+    end
+    if m.arms and ids[1] and ids[2] and ids[3] and math.max(table.unpack(ids)) < m.count then
+      m.arms[i] = ids
+    else
+      m.arms = nil
+    end
+  end
+  -- Everything but the arms (on a bike the seat is behind the body), and where it goes: the bone
+  -- two above the shoulder.
+  m.body_ids, m.body_target = nil, nil
+  if m.arms then
+    local arm, up = {}, {}
+    for _, ids in ipairs(m.arms) do
+      for _, id in ipairs(ids) do arm[id] = true end
+    end
+    m.body_ids = {}
+    for id = 0, m.count - 1 do
+      if not arm[id] then m.body_ids[#m.body_ids + 1] = id end
+    end
+    for _, b in ipairs(nodes) do up[b.node] = b end
+    for _, b in ipairs(nodes) do
+      if b.id == m.arms[1][1] then
+        local above = b.parent and up[b.parent]
+        local two = above and above.parent and up[above.parent] or above
+        m.body_target = two and two.id
+      end
+    end
+  end
+  -- The eyes: the centre of the "_eye" position array's bounds, in the head bone's space.
+  local vd = mdl + mem.u32(mdl + 0x18)
+  local vn = mem.u32(vd + 4) or 0
+  if vn > 0 and vn <= 64 then
+    for i = 1, vn do
+      local e = vd + 8 + i * 16
+      if str(vd + mem.s32(e + 8), 96):find("_eye", 1, true) then
+        local p = vd + mem.s32(e + 12)
+        if mem.valid(p, 0x38) and mem.u32(p + 0x14) == 1 then
+          local x0, y0, z0, x1, y1, z1 = mem.f32s(p + 0x20, 6)
+          if finite(x0, y0, z0, x1, y1, z1) and x0 <= x1 and y0 <= y1 and z0 <= z1 and
+              math.max(math.abs(x0), math.abs(x1), math.abs(y0), math.abs(y1)) < 500 then
+            m.eye = {(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2}
+            break
+          end
+        end
+      end
+    end
+  end
+  return m
+end
+
+local function mask_of(ids)
+  local lo, hi = 0, 0
+  for _, id in ipairs(ids) do
+    if id < 32 then
+      lo = lo | (1 << id)
+    elseif id < 64 then
+      hi = hi | (1 << (id - 32))
+    end
+  end
+  return lo, hi
+end
+
+-- ---- The seat ----
+
+-- The seated eye, in the kart body's frame and units: the mean of the head's positions while
+-- the kart drives straight, undamaged, at normal size and without a trick (the idle and driving
+-- animations bob the head by a few units), kept for the race once it has 30 of them. Until then
+-- the mean so far stands in, and before any the bind pose. A savestate, or the switch from the
+-- game's camera, may come right after a turn, or on banked ground, where the driver leans against
+-- the kart's roll: the eye sat 5 units aside for the race. So the CALM fields after a turn, a
+-- trick, a hit or a bank (5 degrees) do not count; after BANK_WAIT fields without a measure (a race
+-- that starts on a bank), a bank does.
+local EYE_SAMPLES = 30
+local CALM = 20
+local BANK_WAIT = 300
+local calm, waited = CALM, 0
+
+-- Counts the fields the kart has driven straight and level.
+local function watch_kart(accessor)
+  local state, damage = mem.ptr(accessor + 0x04), mem.ptr(accessor + 0x2C)
+  local steering = state and mem.f32(state + 0x88)
+  local roll = mem.f32((mem.ptr(accessor + 0x08) or 0) + 0x1C + 0x10)
+  waited = waited + 1
+  if steering and roll and damage and math.abs(steering) < 0.15 and
+      mem.u32(state + 0x08) & TRICK == 0 and mem.u32(damage + 0x1C) == 0xFFFFFFFF and
+      (math.abs(roll) < 0.087 or waited > BANK_WAIT) then
+    calm = calm + 1
+  else
+    calm = 0
+  end
+end
+local eye = {driver = nil, value = nil, sum = {0, 0, 0}, count = 0, seat = nil}
+
+local function reset_eye()
+  eye = {driver = nil, value = nil, sum = {0, 0, 0}, count = 0, seat = nil}
+end
+
+local function observe_eye(sample, safe)
+  if eye.value or not safe or not sample or sample[2] < 5 or math.abs(sample[1]) > 500 or
+      math.abs(sample[2]) > 500 or math.abs(sample[3]) > 500 then
+    return
+  end
+  for i = 1, 3 do
+    eye.sum[i] = eye.sum[i] + sample[i]
+  end
+  eye.count = eye.count + 1
+  if eye.count >= EYE_SAMPLES then
+    eye.value = {eye.sum[1] / eye.count, eye.sum[2] / eye.count, eye.sum[3] / eye.count}
+  end
+end
+
+local function eye_estimate()
+  if eye.value then
+    return eye.value
+  end
+  if eye.count > 0 then
+    return {eye.sum[1] / eye.count, eye.sum[2] / eye.count, eye.sum[3] / eye.count}
+  end
+  return nil
+end
+
+-- The heading kept through a damage spin (Level): the driving direction's yaw, eased back after
+-- the kart was hit.
+local stable = {valid = false, yaw = 0, recovering = false}
+
+local function stable_yaw(dx, dz, damaged)
+  local yaw = math.atan(dx, dz)
+  if not stable.valid then
+    stable = {valid = true, yaw = yaw, recovering = false}
+  end
+  if damaged then
+    stable.recovering = true
+  elseif stable.recovering then
+    local delta = math.fmod(yaw - stable.yaw + 3 * math.pi, 2 * math.pi) - math.pi
+    stable.yaw = stable.yaw + delta * (1 - math.exp(-8 / 60))
+    if math.abs(delta) < 0.002 then stable.recovering = false end
+  else
+    stable.yaw = yaw
+  end
+  return stable.yaw
+end
+
+-- ---- Your driver in turns ----
+
+-- "Leans, the view with it": the view's sideways lean with the driver (kart units, before the
+-- player's scale), moved at most LEAN_STEP a field so an animation's jump eases in.
+local LEAN_STEP = 2
+local LEAN_MAX = 40
+local lean = 0
+
+-- "Sits still": the driver's whole skeleton in the kart body's frame, taken at the field its eye
+-- was measured (driving straight), every world matrix of its model, in POSE. The cave at the
+-- start of g3d's view matrix function computes the driver's view and normal matrices from it,
+-- with the camera times the kart body's matrix of the frame being drawn: every matrix moves by
+-- the same transform, so the skin stays whole without skinning it again, and the driver stays
+-- in the kart however it moves.
+local function latch_pose(B, scn)
+  local palette = scn and mem.ptr(scn + 0xEC)
+  local inverse = invert(B)
+  local n = model and model.count or 0
+  if not palette or not inverse or n == 0 or mem.u32(scn + 0xE8) ~= model.mdl or
+      not mem.valid(palette, n * 48) then
+    return
+  end
+  if n > POSE_MAX then
+    log("the driver's model has", n, "matrices: it leans as the game animates it")
+    return
+  end
+  local mats = {}
+  for m = 0, n - 1 do
+    local W = {mem.f32s(palette + m * 48, 12)}
+    if not finite_t(W, 12) then
+      return
+    end
+    mats[m + 1] = compose(inverse, W)
+  end
+  mem.write_u32(HOLD, 0)
+  for m = 1, n do
+    mem.write_f32s(POSE + (m - 1) * 48, table.unpack(mats[m]))
+  end
+  eye.pose = {mdl = model.mdl, n = n, mats = mats}
+end
+
+-- The hands on the wheel, while the driver sits still. The game's animation keeps the hands on the
+-- wheel (or on the handlebar, which turns) while it leans the body: in the kart's frame they turn
+-- about it by some 45 degrees at full lock, 60 in a drift. Each wrist goes where the animation has
+-- it, and the arm between it and the seated shoulder is solved again: the elbow bends to the side
+-- it bends in the animation, and each part keeps the animation's twist. A hand the seated arm does
+-- not reach stretches it by ARM_STRETCH at most (crossing over in a drift, short arms), then stops
+-- there. In a trick or when hit, the animation throws the arms about: the hands ease back to the
+-- wheel.
+local ARM_STRETCH = 1.15
+local HANDS_EASE = 1 / 10                -- of the way, per field
+-- drawn: the arms in POSE are at that weight (not what an earlier hold left).
+local hands = {weight = 0, drawn = false}
+
+local function rest_hands()
+  hands.weight, hands.drawn = 0, false
+end
+
+-- The rotation of m (its position dropped) turned by the shortest way from the unit vector a to
+-- the unit vector b, stretched by k along b, at the position p.
+local function turned(m, ax, ay, az, bx, by, bz, k, px, py, pz)
+  local vx, vy, vz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+  local c = ax * bx + ay * by + az * bz
+  local f = 1 / math.max(1 + c, 1e-3)
+  local r = {}
+  for column = 1, 3 do
+    local x, y, z = m[column], m[column + 4], m[column + 8]
+    -- x + v x x + v x (v x x) / (1 + c)
+    local wx, wy, wz = vy * z - vz * y, vz * x - vx * z, vx * y - vy * x
+    x, y, z = x + wx + (vy * wz - vz * wy) * f, y + wy + (vz * wx - vx * wz) * f,
+              z + wz + (vx * wy - vy * wx) * f
+    local s = (x * bx + y * by + z * bz) * (k - 1)
+    r[column], r[column + 4], r[column + 8] = x + s * bx, y + s * by, z + s * bz
+  end
+  r[4], r[8], r[12] = px, py, pz
+  return r
+end
+
+-- One arm. S: its seated matrices (shoulder, elbow, wrist), N: the animation's, all in the kart
+-- body's frame; w: how much of the animation the hand takes. Returns the three matrices to draw, or
+-- nil. own: where the hand goes instead of the animation's place.
+local function solve_arm(S, N, w, own)
+  local s1, s2, s3, n1, n2, n3 = S[1], S[2], S[3], N[1], N[2], N[3]
+  local px, py, pz = s1[4], s1[8], s1[12]
+  -- The wrist: the animation's, or on the way between the seat's and it.
+  local target = own or n3
+  local hand = target
+  if w < 1 then
+    hand = {}
+    for i = 1, 12 do
+      hand[i] = s3[i] + (target[i] - s3[i]) * w
+    end
+    for column = 1, 3 do
+      local have = math.sqrt(hand[column] ^ 2 + hand[column + 4] ^ 2 + hand[column + 8] ^ 2)
+      local want = math.sqrt(s3[column] ^ 2 + s3[column + 4] ^ 2 + s3[column + 8] ^ 2)
+      if have < 1e-3 then
+        return nil
+      end
+      for row = 0, 8, 4 do
+        hand[column + row] = hand[column + row] * want / have
+      end
+    end
+  end
+  -- The animation's upper arm and forearm.
+  local ux, uy, uz = n2[4] - n1[4], n2[8] - n1[8], n2[12] - n1[12]
+  local lx, ly, lz = n3[4] - n2[4], n3[8] - n2[8], n3[12] - n2[12]
+  local a, b = math.sqrt(ux * ux + uy * uy + uz * uz), math.sqrt(lx * lx + ly * ly + lz * lz)
+  local dx, dy, dz = hand[4] - px, hand[8] - py, hand[12] - pz
+  local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+  if a < 0.5 or b < 0.5 or d < 0.5 then
+    return nil
+  end
+  dx, dy, dz = dx / d, dy / d, dz / d
+  -- Its reach: stretched a little, then short of the wheel; never folded flat.
+  local k = 1
+  local reach = (a + b) * 0.998
+  if d > reach then
+    k = math.min(d / reach, ARM_STRETCH)
+    d = math.min(d, reach * k)
+  end
+  d = math.max(d, math.abs(a - b) * 1.02 + 0.5)
+  local ka, kb = a * k, b * k
+  -- The side the elbow bends to: the animation's, and a little of the seat's (for an arm the
+  -- animation holds straight), across the new line from the shoulder to the wrist.
+  local ex, ey, ez = 0, 0, 0
+  for i, m in ipairs({N, S}) do
+    local m1, m2, m3 = m[1], m[2], m[3]
+    local cx, cy, cz = m3[4] - m1[4], m3[8] - m1[8], m3[12] - m1[12]
+    local vx, vy, vz = m2[4] - m1[4], m2[8] - m1[8], m2[12] - m1[12]
+    local t = (vx * cx + vy * cy + vz * cz) / math.max(cx * cx + cy * cy + cz * cz, 1e-3)
+    local share = i == 1 and 1 or 0.25
+    ex, ey, ez = ex + (vx - cx * t) * share, ey + (vy - cy * t) * share, ez + (vz - cz * t) * share
+  end
+  local t = ex * dx + ey * dy + ez * dz
+  ex, ey, ez = ex - dx * t, ey - dy * t, ez - dz * t
+  local e = math.sqrt(ex * ex + ey * ey + ez * ez)
+  if e < 1e-3 then
+    return nil
+  end
+  local along = (ka * ka - kb * kb + d * d) / (2 * d)
+  local out = math.sqrt(math.max(ka * ka - along * along, 0)) / e
+  local qx, qy, qz = dx * along + ex * out, dy * along + ey * out, dz * along + ez * out
+  local wx, wy, wz = dx * d, dy * d, dz * d
+  local fx, fy, fz = (wx - qx) / kb, (wy - qy) / kb, (wz - qz) / kb
+  local upper = turned(n1, ux / a, uy / a, uz / a, qx / ka, qy / ka, qz / ka, k, px, py, pz)
+  local lower = turned(n2, lx / b, ly / b, lz / b, fx, fy, fz, k, px + qx, py + qy, pz + qz)
+  return upper, lower, {hand[1], hand[2], hand[3], px + wx, hand[5], hand[6], hand[7], py + wy,
+                        hand[9], hand[10], hand[11], pz + wz}
+end
+
+-- The player's scale: a lightning strike, a mega mushroom.
+local function player_scale(accessor)
+  local sx, sy, sz = mem.f32s((mem.ptr(accessor + 0x28) or 0) + 0x164, 3)
+  if not finite(sx, sy, sz) or sx < 0.1 or sx > 4 or sy < 0.1 or sy > 4 or sz < 0.1 or sz > 4 then
+    return 1, 1, 1
+  end
+  return sx, sy, sz
+end
+
+-- The driver's arms, left then right: their seated matrices S and the animation's N this field, in
+-- the kart body's frame at the driver's normal size. Nil when they cannot be read.
+local function read_arms(accessor, director)
+  local pose = eye.pose
+  local arms = pose and model and model.mdl == pose.mdl and model.arms
+  local body = mem.ptr(accessor + 0x08)
+  local palette = arms and mem.ptr(director + 0x10, 0, 0xEC)
+  local B = {mem.f32s((body or 0) + 0x1C, 12)}
+  local inverse = palette and finite_t(B, 12) and invert(B)
+  if not inverse or not mem.valid(palette, pose.n * 48) then
+    return nil
+  end
+  local scale = {player_scale(accessor)}
+  for row = 0, 2 do
+    for column = 1, 4 do
+      inverse[row * 4 + column] = inverse[row * 4 + column] / scale[row + 1]
+    end
+  end
+  local r = {inverse = inverse}
+  for side, ids in ipairs(arms) do
+    local S, N = {}, {}
+    for i, id in ipairs(ids) do
+      local W = {mem.f32s(palette + id * 48, 12)}
+      if not finite_t(W, 12) then
+        return nil
+      end
+      S[i], N[i] = pose.mats[id + 1], compose(inverse, W)
+    end
+    r[side] = {ids = ids, S = S, N = N}
+  end
+  return r
+end
+
+-- Puts this field's arms in the seated pose the view cave draws. busy: the animation is not
+-- driving.
+local function steer_hands(arms, busy)
+  local target = settings.hands and not busy and 1 or 0
+  local weight = hands.weight + math.max(-HANDS_EASE, math.min(HANDS_EASE, target - hands.weight))
+  if not arms or weight <= 0 and hands.weight <= 0 and hands.drawn then
+    return
+  end
+  hands.weight, hands.drawn = weight, true
+  for _, arm in ipairs(arms) do
+    local drawn = arm.S
+    if weight > 0 then
+      local upper, lower, hand = solve_arm(arm.S, arm.N, weight, arm.hand)
+      if upper and finite_t(upper, 12) and finite_t(lower, 12) and finite_t(hand, 12) then
+        drawn = {upper, lower, hand}
+      end
+    end
+    for i, id in ipairs(arm.ids) do
+      mem.write_f32s(POSE + id * 48, table.unpack(drawn[i]))
+    end
+  end
+end
+
+-- ---- The kart's steering wheel ----
+--
+-- It is part of the kart body's mesh, and the game never turns it (a bike's handlebar is a model of
+-- its own, which it does turn). Every kart has the same wheel: a rim with seven corners, 21
+-- positions in a row in the body's position array, and 15 for its spokes, beside them but for a few
+-- (the medium Standard Kart of the team battles keeps some at the end). It is found by that shape,
+-- and turned in place about its axis with the hands that hold it. A kart whose wheel is another one
+-- (a mod's) keeps it still.
+--
+-- The positions are the game's own memory, read by the GPU only. They are written only while they
+-- hold what was written last, and put back when the view leaves the seat. The mesh itself tells how
+-- far it is turned, for a savestate or a restarted race that has it turned: at rest the rim's 1st
+-- and 9th positions are level.
+local RIM = 21
+local RIM_CORNERS = {0, 3, 4, 6, 8, 10, 12}            -- its outer corners
+-- Positions mirrored about its middle, and their distance over the one from the 1st to the 9th.
+local RIM_CHORDS = {{3, 10, 0.80}, {4, 6, 0.445}, {1, 9, 0.80}, {2, 11, 0.645}, {5, 7, 0.355}}
+local SPOKES = 15
+local WHEEL_STEP = math.rad(6)                         -- per field, at most
+local wheel = nil
+
+local function dot(ax, ay, az, bx, by, bz)
+  return ax * bx + ay * by + az * bz
+end
+
+-- The wheel whose rim starts at the position i of P (x, y, z in turn), or nil: its centre, its axes
+-- (h from its 1st position to its 9th, u up its plane, n its axis) and its radius.
+local function rim_at(P, i)
+  local function at(j)
+    local o = (i + j) * 3
+    return P[o + 1], P[o + 2], P[o + 3]
+  end
+  local function chord(l, r)
+    local ax, ay, az = at(l)
+    local bx, by, bz = at(r)
+    return bx - ax, by - ay, bz - az
+  end
+  local hx, hy, hz = chord(0, 8)
+  local width = math.sqrt(dot(hx, hy, hz, hx, hy, hz))
+  if width < 10 or width > 100 then
+    return nil
+  end
+  hx, hy, hz = hx / width, hy / width, hz / width
+  for _, c in ipairs(RIM_CHORDS) do
+    local x, y, z = chord(c[1], c[2])
+    local along = dot(x, y, z, hx, hy, hz)
+    if math.abs(along / width - c[3]) > 0.06 or
+        dot(x, y, z, x, y, z) - along * along > (0.05 * width) ^ 2 then
+      return nil
+    end
+  end
+  local cx, cy, cz = 0, 0, 0
+  for _, j in ipairs(RIM_CORNERS) do
+    local x, y, z = at(j)
+    cx, cy, cz = cx + x / 7, cy + y / 7, cz + z / 7
+  end
+  -- Up: from the bottom corner to the middle of the top ones.
+  local ax, ay, az = chord(12, 4)
+  local bx, by, bz = chord(12, 6)
+  local ux, uy, uz = (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2
+  local t = dot(ux, uy, uz, hx, hy, hz)
+  ux, uy, uz = ux - hx * t, uy - hy * t, uz - hz * t
+  local height = math.sqrt(dot(ux, uy, uz, ux, uy, uz))
+  if height < 0.8 * width or height > 1.35 * width then
+    return nil
+  end
+  ux, uy, uz = ux / height, uy / height, uz / height
+  local w = {cx, cy, cz, h = {hx, hy, hz}, u = {ux, uy, uz}, radius = math.max(width, height) / 2,
+             n = {hy * uz - hz * uy, hz * ux - hx * uz, hx * uy - hy * ux}}
+  return w
+end
+
+-- The position i of P in the wheel w's axes, and whether it is in the disc the wheel turns in.
+local function in_wheel(w, P, i)
+  local x, y, z = P[i * 3 + 1] - w[1], P[i * 3 + 2] - w[2], P[i * 3 + 3] - w[3]
+  local a, b = dot(x, y, z, table.unpack(w.h)), dot(x, y, z, table.unpack(w.u))
+  local c = dot(x, y, z, table.unpack(w.n))
+  local r = math.sqrt(a * a + b * b)
+  return a, b, c, math.abs(c) < 0.45 * w.radius and r < 1.12 * w.radius, r
+end
+
+-- The wheel among the count positions of P, or nil: with the runs of positions to turn.
+local function wheel_in(P, count)
+  for i = 0, count - RIM do
+    local w = rim_at(P, i)
+    local whole = w ~= nil
+    for j = i, i + RIM - 1 do
+      whole = whole and select(4, in_wheel(w, P, j))
+    end
+    if whole then
+      -- The spokes: the longer run in the disc before or after the rim, then the tips stored
+      -- elsewhere (not the end of the steering column, near the centre).
+      local before, after = 0, 0
+      while before < SPOKES and i - before > 0 and select(4, in_wheel(w, P, i - before - 1)) do
+        before = before + 1
+      end
+      while after < SPOKES and i + RIM + after < count and
+          select(4, in_wheel(w, P, i + RIM + after)) do
+        after = after + 1
+      end
+      if before > after then after = 0 else before = 0 end
+      local ids = {}
+      for j = 0, count - 1 do
+        local near = j >= i - before and j < i + RIM + after
+        if not near and before + after < SPOKES then
+          local _, _, _, inside, r = in_wheel(w, P, j)
+          near = inside and r > 0.6 * w.radius
+        end
+        if near then
+          ids[#ids + 1] = j
+        end
+      end
+      return w, ids
+    end
+  end
+  return nil
+end
+
+-- A wheel of another make (the Standard Karts a mod models anew, as Retro Overload's), or nil: an
+-- eight-cornered rim where the driver holds the wheel (the grips at body + 0xA8 and + 0xD8), its
+-- positions in any order. The rim is taken to be level, as a mesh at rest is.
+local function other_wheel(P, count, body)
+  body = body or 0
+  local lx, ly, lz = mem.f32(body + 0xB4), mem.f32(body + 0xC4), mem.f32(body + 0xD4)
+  local rx, ry, rz = mem.f32(body + 0xE4), mem.f32(body + 0xF4), mem.f32(body + 0x104)
+  if not finite(lx, ly, lz, rx, ry, rz) then
+    return nil
+  end
+  local cx, cy, cz, grip = (lx + rx) / 2, (ly + ry) / 2, (lz + rz) / 2, math.abs(lx - rx) / 2
+  if grip < 4 or grip > 60 then
+    return nil
+  end
+  -- The positions around the grips, in the plane that leans 16 degrees: across, up, off it.
+  local X, U, O, I = {}, {}, {}, {}
+  for j = 0, count - 1 do
+    local x, y, z = P[j * 3 + 1] - cx, P[j * 3 + 2] - cy, P[j * 3 + 3] - cz
+    local up, off = 0.96 * y + 0.28 * z, 0.96 * z - 0.28 * y
+    if math.abs(off) < 0.8 * grip and x * x + up * up < (2.2 * grip) ^ 2 then
+      X[#X + 1], U[#U + 1], O[#O + 1], I[#I + 1] = x, up, off, j
+    end
+  end
+  -- The position nearest to a place, within reach, or nil.
+  local function near(x, up, off, reach)
+    local best, least = nil, reach * reach
+    for i = 1, #X do
+      local d = (X[i] - x) ^ 2 + (U[i] - up) ^ 2 + (O[i] - off) ^ 2 * 0.3
+      if d < least then best, least = i, d end
+    end
+    return best
+  end
+  -- Its corners to the right and to the left, then the other six; the largest such rim.
+  local mu, radius, slope, middle = nil, 0, 0, 0
+  for i = 1, #X do
+    local r = X[i]
+    if r > 0.7 * grip and r < 1.7 * grip and r > radius + 0.01 * grip and
+        math.abs(U[i]) < 0.8 * grip and near(-r, U[i], O[i], 0.05 * r) then
+      local corners = true
+      for k = 1, 7 do
+        corners = corners and near(r * math.cos(k * math.pi / 4),
+                                   U[i] + r * math.sin(k * math.pi / 4), O[i], 0.1 * r) ~= nil
+      end
+      if corners then
+        mu, radius = U[i], r
+      end
+    end
+  end
+  if not mu then
+    return nil
+  end
+  -- Its plane, through the outer positions.
+  local n, su, so, suu, suo = 0, 0, 0, 0, 0
+  for i = 1, #X do
+    local up = U[i] - mu
+    local r = math.sqrt(X[i] ^ 2 + up * up)
+    if r > 0.93 * radius and r < 1.05 * radius and math.abs(O[i]) < 0.5 * grip then
+      n, su, so, suu, suo = n + 1, su + up, so + O[i], suu + up * up, suo + up * O[i]
+    end
+  end
+  slope = (suo - su * so / n) / math.max(suu - su * su / n, 1e-3)
+  middle = so / n - slope * su / n
+  if math.abs(slope) > 0.5 then
+    return nil
+  end
+  local uy, uz = 0.96 - 0.28 * slope, 0.28 + 0.96 * slope
+  local length = math.sqrt(uy * uy + uz * uz)
+  uy, uz = uy / length, uz / length
+  local w = {cx, cy + 0.96 * mu - 0.28 * middle, cz + 0.28 * mu + 0.96 * middle,
+             h = {1, 0, 0}, u = {0, uy, uz}, n = {0, -uz, uy}, radius = radius}
+  local ids = {}
+  for _, j in ipairs(I) do
+    local _, _, c, _, r = in_wheel(w, P, j)
+    if r < 1.06 * radius and math.abs(c) < 0.23 * radius then
+      ids[#ids + 1] = j
+    end
+  end
+  return w, ids
+end
+
+-- The wheel of the kart body mdl, ready to turn, or nil; with body, one of another shape.
+local function search_wheel(mdl, body)
+  local none = nil
+  local dic = mem.u32(mdl) == MDL0 and mdl + mem.u32(mdl + 0x18)
+  local arrays = dic and mem.u32(dic + 4) or 0
+  if arrays > 64 then
+    return none
+  end
+  for i = 1, arrays do
+    -- The array: + 8 its data, + 0x14 three components, + 0x18 floats, + 0x1D their stride,
+    -- + 0x1E their number.
+    local array = dic + (mem.s32(dic + 8 + i * 16 + 12) or 0)
+    local data, count = array + (mem.s32(array + 8) or 0), mem.u16(array + 0x1E) or 0
+    if mem.u32(array + 0x14) == 1 and mem.u32(array + 0x18) == 4 and mem.u8(array + 0x1D) == 12 and
+        count >= RIM and count < 4096 and mem.valid(data, count * 12) then
+      local P = {}
+      for o = 0, count * 3 - 1, 60 do
+        table.move({mem.f32s(data + o * 4, math.min(60, count * 3 - o))}, 1, 60, o + 1, P)
+      end
+      local w, ids = nil, nil
+      if finite_t(P, count * 3) then
+        if body then w, ids = other_wheel(P, count, body) else w, ids = wheel_in(P, count) end
+      end
+      if w then
+        w.mdl, w.angle, w.data = mdl, 0, data
+        -- Each point: its place along h and u, the rest of it, which does not turn, and its
+        -- own coordinates (a mesh found at rest goes back to them exactly).
+        w.points, w.runs = {}, {}
+        for _, j in ipairs(ids) do
+          local a, b, c = in_wheel(w, P, j)
+          w.points[#w.points + 1] = {a, b, w[1] + c * w.n[1], w[2] + c * w.n[2],
+                                     w[3] + c * w.n[3], table.unpack(P, j * 3 + 1, j * 3 + 3)}
+          local run = w.runs[#w.runs]
+          if run and run.first + run.count == j and run.count < 20 then
+            run.count = run.count + 1
+          else
+            w.runs[#w.runs + 1] = {first = j, count = 1}
+          end
+        end
+        -- Level at rest, across the kart: its x, or z in a body stored on its side (the Booster
+        -- Seat's).
+        local nx, ny, nz = table.unpack(w.n)
+        local ex, ez = 1, 0
+        if math.abs(nx) > 0.05 then ex, ez = 0, 1 end
+        if math.abs(ex * nx + ez * nz) < 0.05 then
+          -- u at rest: n x e.
+          local ux, uy, uz = ny * ez, nz * ex - nx * ez, -ny * ex
+          local angle = math.atan(dot(ux, uy, uz, table.unpack(w.h)), ex * w.h[1] + ez * w.h[3])
+          if math.abs(angle) > math.rad(2) then
+            w.angle, w.h, w.u, w.found_turned = angle, {ex, 0, ez}, {ux, uy, uz}, true
+          end
+        end
+        w.last = {P[ids[1] * 3 + 1], P[ids[1] * 3 + 2], P[ids[1] * 3 + 3]}
+        w.first = data + ids[1] * 12
+        log(string.format("the kart's wheel: %d positions from %d of %d, turned %.0f degrees", #ids,
+                          ids[1], count, math.deg(w.angle)))
+        return w
+      end
+    end
+  end
+  return none
+end
+
+local function find_wheel(mdl, body)
+  local w = search_wheel(mdl) or body and search_wheel(mdl, body)
+  if not w then
+    log("no steering wheel in the vehicle's body")
+  end
+  return w or {mdl = mdl}
+end
+
+-- Turns the kart's wheel towards the angle (radians, the left side up), at once when now is set.
+local function turn_wheel(accessor, angle, now)
+  local mdl = mem.ptr(accessor + 0x08, 0x7C, 0x0C)
+  if not mdl then
+    wheel = nil
+    return
+  end
+  if not wheel or wheel.mdl ~= mdl then
+    local bike = mem.u32(mem.ptr(accessor) or 0) ~= 0
+    wheel = find_wheel(mdl, not bike and mem.ptr(accessor + 0x08))
+  end
+  local w = wheel
+  if not w.points then
+    return
+  end
+  local step = now and math.pi or WHEEL_STEP
+  angle = w.angle + math.max(-step, math.min(step, angle - w.angle))
+  if math.abs(angle - w.angle) < 1e-3 and (angle ~= 0 or w.angle == 0) then
+    return
+  end
+  -- Another mesh is there now (a race loaded): it is searched again.
+  local x, y, z = mem.f32s(w.first, 3)
+  if x ~= w.last[1] or y ~= w.last[2] or z ~= w.last[3] then
+    wheel = nil
+    return
+  end
+  w.angle = angle
+  local c, s = math.cos(angle), math.sin(angle)
+  local hx, hy, hz = table.unpack(w.h)
+  local ux, uy, uz = table.unpack(w.u)
+  local k = 0
+  for _, run in ipairs(w.runs) do
+    local t = {}
+    for i = 1, run.count do
+      local p = w.points[k + i]
+      if angle == 0 and not w.found_turned then
+        t[i * 3 - 2], t[i * 3 - 1], t[i * 3] = p[6], p[7], p[8]
+      else
+        local a, b = p[1] * c - p[2] * s, p[1] * s + p[2] * c
+        t[i * 3 - 2] = p[3] + a * hx + b * ux
+        t[i * 3 - 1] = p[4] + a * hy + b * uy
+        t[i * 3] = p[5] + a * hz + b * uz
+      end
+    end
+    k = k + run.count
+    mem.write_f32s(w.data + run.first * 12, table.unpack(t))
+  end
+  w.last = {mem.f32s(w.first, 3)}
+end
+
+-- How far the hands turned the wheel (radians, the left hand up), or nil when neither holds it: an
+-- item is thrown with the right hand alone. The wheel's plane leans 16 degrees towards the driver.
+local function hands_angle(arms)
+  local seat_l, seat_r = arms[1].S[3], arms[2].S[3]
+  local half = math.abs(seat_l[4] - seat_r[4]) / 2
+  local r = {}
+  for i, arm in ipairs(arms) do
+    local wrist = arm.N[3]
+    local x = wrist[4] - (seat_l[4] + seat_r[4]) / 2
+    local y, z = wrist[8] - (seat_l[8] + seat_r[8]) / 2, wrist[12] - (seat_l[12] + seat_r[12]) / 2
+    local up, off = 0.96 * y + 0.28 * z, 0.96 * z - 0.28 * y
+    local radius = math.sqrt(x * x + up * up)
+    if math.abs(off) < 0.6 * half and radius > 0.5 * half and radius < 1.4 * half then
+      r[i] = {x, up}
+    end
+  end
+  local left, right = r[1] or r[2] and {0, 0}, r[2] or r[1] and {0, 0}
+  return left and math.atan(left[2] - right[2], left[1] - right[1])
+end
+
+-- The driver's two models' view matrices, for the view cave: each model computes them in one of
+-- its buffers in turn (+ 0x100 their number, + 0x101 the current one, + 0x102 its matrices).
+local function arm_views(director)
+  local any = false
+  for i = 0, 1 do
+    local scn = mem.ptr(director + 0x14 + i * 4, 0)
+    local views = scn and mem.ptr(scn + 0xF4)
+    local buffers, count = scn and mem.u8(scn + 0x100), scn and mem.u16(scn + 0x102)
+    local size = views and buffers and count and buffers * ((count * 48 + 31) & ~31) or 0
+    if size == 0 or size > 0x4000 then
+      views = nil
+    end
+    mem.write_u32(HOLD + 4 + i * 8, views or 0)
+    mem.write_u32(HOLD + 8 + i * 8, views and views + size or 0)
+    any = any or views ~= nil
+  end
+  return any
+end
+
+-- Arms the cave's seated pose for this field's driver, its hands on the wheel. False when the pose
+-- cannot be held.
+local function hold_pose(accessor, director, arms, busy)
+  local pose = eye.pose
+  local body = mem.ptr(accessor + 0x08)
+  if not (pose and body) then
+    return false
+  end
+  for i = 0, 1 do
+    local scn = mem.ptr(director + 0x14 + i * 4, 0)
+    if scn and (mem.u32(scn + 0xE8) ~= pose.mdl or mem.u16(scn + 0x102) ~= pose.n) then
+      return false
+    end
+  end
+  steer_hands(arms, busy)
+  mem.write_u32(HOLD + 0x14, body + 0x1C)
+  mem.write_f32s(HOLD + 0x18, player_scale(accessor))
+  mem.write_u32(HOLD, POSE)
+  return true
+end
+
+-- The driver's own pose again, no lean, and the view cave idle.
+local drawn_once = false
+local function release_pose()
+  lean = 0
+  rest_hands()
+  drawn_once = false
+  for o = 0, 0x10, 4 do
+    mem.write_u32(HOLD + o, 0)
+  end
+  mem.write_u32(DRAWN, 0)
+end
+
+-- The camera the frame's draws were made with: the one the driver's view matrices were computed
+-- with since the last field. The game's camera state holds it only after the frame is drawn (at
+-- the interrupt, the frame before's: the seat would run ahead of the kart by a frame of motion).
+-- While the driver is not drawn (a Bullet Bill), the game's camera state.
+local last_position = nil
+local function draw_camera(px, py, pz)
+  local drawn = mem.u32(DRAWN) ~= 0
+  mem.write_u32(DRAWN, 0)
+  local still = last_position ~= nil and last_position[1] == px and last_position[2] == py and
+                last_position[3] == pz
+  last_position = {px, py, pz}
+  if drawn then
+    drawn_once = true
+  end
+  if drawn or (still and drawn_once) then
+    return CAMERA
+  end
+  return region.camera + (mem.u16(region.camera + 2) or 0) + 0x34
+end
+
+-- ---- The race ----
+
+-- This race's camera: nil (the default) or the choice the click made; the stage it saw last.
+local race = {choice = nil, intro = true, stage = 0, clicking = false, blocked = false}
+
+local function first_person_now()
+  if race.choice ~= nil then
+    return race.choice
+  end
+  return settings.default_camera == 0
+end
+
+-- The local racer's kart accessor, when the race has one screen and a local racer on it.
+local function local_kart()
+  local config = mem.ptr(region.race_config)
+  if not config or not mem.valid(config, 0xB88) then
+    return nil
+  end
+  local players = mem.u8(config + 0x24)
+  if not players or players == 0 or players > 100 or mem.u8(config + 0x26) ~= 1 then
+    return nil
+  end
+  local index = mem.u8(config + 0xB84)
+  if not index or index >= players or mem.u32(config + 0x38 + index * 0xF0) ~= 0 then
+    return nil
+  end
+  local accessor = mem.ptr(region.karts, 0x20, index * 4, 0)
+  if not accessor or not mem.valid(accessor, 0x64) then
+    return nil
+  end
+  return accessor
+end
+
+local applied_upm
+local function apply_options(upm)
+  applied_upm = upm
+  vr.set_camera_anchor_options{
+    rotation = "full", up_axis = "y", forward_axis = "z", bone_up_axis = "y",
+    up = settings.up, forward = settings.forward, upm = upm,
+    smoothing = 0, heading_smoothing = 0,
+  }
+end
+
+-- ---- The engines' shake (Mario Kart Wii: Retro Overload's addition) ----
+--
+-- The game moves every vehicle's body up and down with its engine: a sine added to the body's
+-- matrix as it is drawn, whose height is a number of the vehicle's file (KartSettings + 0x14, + 4
+-- the file: + 0x254 the height, + 0x258 the speed). Nothing else reads it: the kart drives the
+-- same. From the seat the wheel, the hands and the kart shake before still eyes, so the height is 0
+-- while the view is in the seat, and put back after.
+local calmed, calm_count = {}, 0          -- file -> its height, and two words to know it by
+
+local function calm_engines(accessor)
+  local all = settings.shake == 0
+  local count = all and mem.u8((mem.ptr(region.race_config) or 0) + 0x24) or 1
+  for i = 0, math.min(count, 100) - 1 do
+    local kart = all and mem.ptr(region.karts, 0x20, i * 4, 0) or accessor
+    local file = kart and mem.ptr(kart, 0x14, 4)
+    if file and not calmed[file] and mem.valid(file, 0x25C) then
+      local height = mem.f32(file + 0x254)
+      if finite(height) and height ~= 0 and math.abs(height) < 50 then
+        calmed[file], calm_count = {height, mem.u32(file), mem.u32(file + 0x258)}, calm_count + 1
+        mem.write_f32(file + 0x254, 0)
+      end
+    end
+  end
+end
+
+local function shake_engines()
+  if calm_count == 0 then
+    return
+  end
+  for file, was in pairs(calmed) do
+    -- Only a file that is still there as it was left.
+    if mem.valid(file, 0x25C) and mem.f32(file + 0x254) == 0 and mem.u32(file) == was[2] and
+        mem.u32(file + 0x258) == was[3] then
+      mem.write_f32(file + 0x254, was[1])
+    end
+  end
+  calmed, calm_count = {}, 0
+end
+
+-- ---- Your own hands on the wheel (Mario Kart Wii: Retro Overload's addition) ----
+--
+-- Squeezing a grip takes hold of the kart's wheel (or a bike's handlebar) with that hand. Two
+-- hands: the line between them is the wheel, level is straight ahead, wherever they are. One hand:
+-- it must be at the wheel, and turns it about its center from where it took it. The angle goes to
+-- the game as the emulated stick's X (its Y stays the thumbstick's: items thrown ahead or back).
+-- With no hand on the wheel the thumbstick steers as ever.
+--
+-- Everything is in the camera rig's frame: meters from the eyes' home position, x right, y up, z
+-- back; the rig sits still in the kart, so the kart's own turns, bounces and spins do not steer.
+-- Your driver's hands follow yours: a hand on the wheel holds its rim where yours does, a free one
+-- is where your controller is, at the end of an arm solved like the animation's.
+local LEAN_C, LEAN_S = 0.96, 0.28         -- the wheel's plane leans 16 degrees
+local STICK_HANDS = 60                    -- fields the hands stay on the wheel after the thumbstick
+local steer = {
+  mode = 0,                               -- 0 nobody, 1 left, 2 right, 3 both
+  angle = 0,                              -- radians, clockwise (to the right) positive
+  offset = 0,                             -- both hands: what is left of the angle they took over
+  driving = false,                        -- the stick is held
+  muted = false,                          -- the C button is
+  hand = {{}, {}},                        -- this field's hands: x, y, z and the grip's rotation
+  mix = {0, 0},                           -- how much each drawn hand is yours
+  stick_time = 0, clock = -1, still = 0,
+}
+
+local function wrap(a)
+  return a - 2 * math.pi * math.floor((a + math.pi) / (2 * math.pi))
+end
+
+-- The 3x3 (rows first) of a unit quaternion.
+local function quat_matrix(x, y, z, w)
+  return {1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+          2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+          2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)}
+end
+
+local function mul33(a, b)
+  local r = {}
+  for i = 0, 6, 3 do
+    for j = 1, 3 do
+      r[i + j] = a[i + 1] * b[j] + a[i + 2] * b[j + 3] + a[i + 3] * b[j + 6]
+    end
+  end
+  return r
+end
+
+local function transposed(a)
+  return {a[1], a[4], a[7], a[2], a[5], a[8], a[3], a[6], a[9]}
+end
+
+-- The grip (the palm's center) of a hand in the rig's frame. The rig pose is the aim's: the grip is
+-- placed from it as the runtime places one from the other.
+local function read_hand(side)
+  local h, name = steer.hand[side], side == 1 and "left" or "right"
+  local ok, x, y, z, qx, qy, qz, qw = vr.raw_pose(name, "rig")
+  h.valid = ok and finite(x, y, z, qx, qy, qz, qw)
+  if not h.valid then
+    return h
+  end
+  local R = quat_matrix(qx, qy, qz, qw)
+  local ok_a, ax, ay, az, aqx, aqy, aqz, aqw = vr.raw_pose(name, "aim")
+  local ok_g, gx, gy, gz, gqx, gqy, gqz, gqw = vr.raw_pose(name, "grip")
+  if ok_a and ok_g and finite(ax, ay, az, aqx, aqy, aqz, aqw, gx, gy, gz, gqx, gqy, gqz, gqw) then
+    local to_rig = mul33(R, transposed(quat_matrix(aqx, aqy, aqz, aqw)))
+    local dx, dy, dz = gx - ax, gy - ay, gz - az
+    x = x + to_rig[1] * dx + to_rig[2] * dy + to_rig[3] * dz
+    y = y + to_rig[4] * dx + to_rig[5] * dy + to_rig[6] * dz
+    z = z + to_rig[7] * dx + to_rig[8] * dy + to_rig[9] * dz
+    R = mul33(to_rig, quat_matrix(gqx, gqy, gqz, gqw))
+  end
+  h.x, h.y, h.z, h.R = x, y, z, R
+  return h
+end
+
+-- The wheel's or the handlebar's center in the rig's frame, its radius (meters), whether the kart
+-- is a bike, and whether the view is in its seat. Without a seat (the game's camera): where a wheel would be.
+local function controls_in_rig(accessor)
+  local settings_ptr, body = mem.ptr(accessor), mem.ptr(accessor + 0x08)
+  local bike = settings_ptr ~= nil and mem.u32(settings_ptr) ~= 0
+  local seat = eye.seat
+  local left, right = {mem.f32s((body or 0) + 0xA8, 12)}, {mem.f32s((body or 0) + 0xD8, 12)}
+  if seat and first_person_now() and finite_t(left, 12) and finite_t(right, 12) then
+    local x, y, z = (left[4] + right[4]) / 2, (left[8] + right[8]) / 2, (left[12] + right[12]) / 2
+    local radius = math.abs(left[4] - right[4]) / 2
+    if bike then
+      local B = {mem.f32s(body + 0x1C, 12)}
+      local handle = {mem.f32s(body + 0x238 + 0x1C, 12)}
+      if finite_t(B, 12) and finite_t(handle, 12) then
+        x, y, z = to_local(B, transform(handle, x, y, z))
+      else
+        x = nil
+      end
+    end
+    if finite(x, y, z) then
+      local upm = seat[4]
+      return (seat[1] - x) / upm, (y - seat[2]) / upm - settings.up,
+             (seat[3] - z) / upm + settings.forward, math.max(radius / upm, 0.1), bike, true
+    end
+  end
+  return 0, -0.35, -0.45, 0.2, bike, false
+end
+
+-- A hand in the plane of the controls about (cx, cy, cz): to the right, up the wheel (a bike:
+-- ahead), and off the plane.
+local function in_controls(h, cx, cy, cz, bike)
+  local x, y, ahead = h.x - cx, h.y - cy, cz - h.z
+  if bike then
+    return x, ahead, y
+  end
+  return x, LEAN_C * y + LEAN_S * ahead, LEAN_C * ahead - LEAN_S * y
+end
+
+-- Lets go of the emulated controllers.
+local function release_controls()
+  if steer.driving then
+    steer.driving = false
+    nunchuk.release(1, "Stick")
+    pad.release(1, "Main Stick")
+  end
+  if steer.muted then
+    steer.muted = false
+    nunchuk.release(1, "C")
+  end
+end
+
+local function let_go()
+  steer.mode, steer.offset = 0, 0
+  release_controls()
+end
+
+-- The race takes steering: on its way (not paused), or the countdown.
+local function race_runs(manager, stage)
+  if stage == 1 then
+    steer.still = 0
+    return true
+  end
+  local clock = mem.u32(manager + 0x20)
+  steer.still = clock == steer.clock and steer.still + 1 or 0
+  steer.clock = clock
+  return stage == 2 and steer.still < 6
+end
+
+-- ---- Items in your hand (Mario Kart Wii: Retro Overload's addition) ----
+--
+-- The item you have is in your right hand while that hand is not on the wheel. Squeeze the grip away
+-- from the wheel to take hold of it, swing, and let go: shells, bananas, Bob-ombs and Fake Item Boxes
+-- fly the way you threw them. The others are used with the item button as ever.
+-- The game's side (drawing the item, and the throw) is in the pack's own code: this only tells it
+-- where the hand is, at SHARED. Without that code nothing answers there and nothing changes.
+local SHARED = 0x80003A00
+local item = {has = false, throwable = false, grip = false, held = 0, tick = 0, throws = 0,
+              trail = {}, was = false, wrists = 0}
+
+-- Whether the right grip holds the item, not the wheel. Called with the hands read, before they steer.
+local function item_grip(h)
+  local squeeze = h.valid and vr.axis("right", "squeeze") or 0
+  if item.grip then
+    if squeeze < 0.35 or not h.valid then
+      item.grip = false
+      item.let_go = item.held >= 3 and h.valid
+      item.held = 0
+    else
+      item.held = item.held + 1
+    end
+  elseif squeeze > 0.6 and not item.squeezed and item.throwable and not h.at_rim and
+         steer.mode & 2 == 0 then
+    item.grip, item.held, item.trail = true, 1, {}
+    vr.haptic("right", 0.3, 0.03)
+  end
+  item.squeezed = squeeze > 0.6
+  return item.grip
+end
+
+-- Tells the game where the right hand is. rig: the rig's frame -> the kart body's, or nil.
+local function tell_items(rig)
+  local reply = mem.u32(SHARED + 0x50) or 0
+  item.has, item.throwable = reply & 1 ~= 0, reply & 2 ~= 0
+  item.tick = item.tick + 1 & 0x7FFFFFFF
+  item.wrists = 0
+  mem.write_u32(SHARED + 0x54, 0)
+  local h, free = steer.hand[2], false
+  if rig and h.valid and h.R and steer.mode & 2 == 0 then
+    local G = {rig[1], rig[2], rig[3], rig[5], rig[6], rig[7], rig[9], rig[10], rig[11]}
+    local n = math.sqrt(G[1] ^ 2 + G[4] ^ 2 + G[7] ^ 2)
+    if n > 1e-3 then
+      for i = 1, 9 do G[i] = G[i] / n end
+      local D = mul33(mul33(G, h.R), {-1, 0, 0, 0, LEAN_S, -LEAN_C, 0, -LEAN_C, -LEAN_S})
+      local x, y, z = transform(rig, h.x, h.y, h.z)
+      if finite(x, y, z, D[1], D[5], D[9]) then
+        free = true
+        mem.write_f32s(SHARED + 0x10, D[1], D[2], D[3], x, D[4], D[5], D[6], y, D[7], D[8], D[9], z)
+        mem.write_f32s(SHARED + 0x4C, n)
+        local t = item.trail
+        table.insert(t, 1, {x, y, z})
+        t[8] = nil
+      end
+    end
+  end
+  if item.has and not item.was and free then
+    vr.haptic("right", 0.2, 0.05)
+  end
+  item.was = item.has
+  if item.let_go then
+    item.let_go = false
+    -- The fastest three fields of the last: the hand slows down as it opens.
+    local t, best, v = item.trail, -1, {0, 0, 0}
+    for i = 1, #t - 3 do
+      local d = {(t[i][1] - t[i + 3][1]) / 3, (t[i][2] - t[i + 3][2]) / 3, (t[i][3] - t[i + 3][3]) / 3}
+      local size = d[1] ^ 2 + d[2] ^ 2 + d[3] ^ 2
+      if size > best then best, v = size, d end
+    end
+    if free and item.throwable then
+      mem.write_f32s(SHARED + 0x40, v[1], v[2], v[3])
+      item.throws = item.throws + 1
+      mem.write_u32(SHARED + 0x0C, item.throws)
+      vr.haptic("right", 0.5, 0.04)
+    end
+  end
+  item.shown = free and item.has
+  mem.write_u32(SHARED + 0x08, free and 1 or 0)
+  mem.write_u32(SHARED + 0x04, item.tick)
+end
+
+-- Tells the game where a wrist is drawn, in the kart body's frame: the other players of a room see
+-- your hands there.
+local function tell_wrist(side, r)
+  if settings.hand_items then
+    mem.write_f32s(SHARED + 0x58 + (side - 1) * 48, table.unpack(r, 1, 12))
+    item.wrists = item.wrists | side
+    mem.write_u32(SHARED + 0x54, item.wrists)
+  end
+end
+
+-- The script is there: written from the menus on, since a race loads the items before it starts.
+local function announce_items()
+  if settings.hand_items then
+    if mem.u32(SHARED) ~= 0x4D4B5652 then
+      mem.write_u32(SHARED + 0x0C, item.throws)
+      mem.write_u32(SHARED + 0x08, 0)
+      mem.write_u32(SHARED, 0x4D4B5652)
+    end
+  elseif mem.u32(SHARED) == 0x4D4B5652 then
+    mem.write_u32(SHARED, 0)
+  end
+end
+
+-- This field's steering: takes and lets go of the wheel, and holds the emulated stick.
+local function steer_wheel(accessor, manager, stage)
+  if not race_runs(manager, stage) or settings.steering ~= 0 or vr.menu_open() then
+    let_go()
+    return
+  end
+  local cx, cy, cz, radius, bike, seated = controls_in_rig(accessor)
+  local mode, near_left = 0, false
+  for side = 1, 2 do
+    local h, name = read_hand(side), side == 1 and "left" or "right"
+    local x, up, off, near = 0, 0, 0, false
+    if h.valid then
+      x, up, off = in_controls(h, cx, cy, cz, bike)
+      near = seated and math.abs(off) < 0.25 and x * x + up * up < math.max(2 * radius, 0.32) ^ 2
+      -- With an item in the hand: only right at the wheel.
+      h.at_rim = seated and math.abs(off) < 0.15 and x * x + up * up < (radius + 0.06) ^ 2
+    end
+    local squeezed = h.valid and
+                     vr.axis(name, "squeeze") > (steer.mode & side ~= 0 and 0.35 or 0.6)
+    h.near, h.squeezed = near, squeezed
+    near_left = near_left or side == 1 and near
+  end
+  local a, b = steer.hand[1], steer.hand[2]
+  if item_grip(b) then
+    b.squeezed = false
+  end
+  if a.squeezed and b.squeezed then
+    mode = 3
+  elseif a.squeezed and (steer.mode & 1 ~= 0 or a.near) then
+    mode = 1
+  elseif b.squeezed and (steer.mode & 2 ~= 0 or b.near) then
+    mode = 2
+  end
+
+  -- The left grip is the C button (look behind) in the Wii Remote profile: not at the wheel.
+  local mute = mode & 1 ~= 0 or near_left
+  if mute ~= steer.muted then
+    steer.muted = mute
+    if mute then nunchuk.set_value(1, "C", 0) else nunchuk.release(1, "C") end
+  end
+
+  local full, dead = math.rad(settings.full_turn), math.rad(settings.dead_zone)
+  if bike then
+    full = full * 0.7
+  end
+  if mode ~= steer.mode then
+    if mode ~= 0 then
+      for side = 1, 2 do
+        if mode & side ~= 0 and steer.mode & side == 0 then
+          vr.haptic(side == 1 and "left" or "right", 0.35, 0.04)
+        end
+      end
+      if steer.mode == 0 then
+        steer.angle = not bike and wheel and wheel.angle or 0
+      end
+    end
+    steer.phi, steer.center = nil, nil
+    -- One hand left of two that were not at the wheel: about the middle they held.
+    local one = steer.hand[mode]
+    if one and steer.mode == 3 and not one.near and steer.middle then
+      steer.center = steer.middle
+    end
+  end
+  if mode == 3 then
+    local mx, my, mz = (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2
+    local x1, up1 = in_controls(a, mx, my, mz, bike)
+    local x2, up2 = in_controls(b, mx, my, mz, bike)
+    local raw = steer.angle
+    if (x1 - x2) ^ 2 + (up1 - up2) ^ 2 > 0.05 ^ 2 then
+      raw = math.atan(up1 - up2, x2 - x1)
+      if bike then
+        -- Turned like a handlebar, or tilted like a wheel.
+        raw = raw + math.atan(a.y - b.y, math.max(math.abs(x2 - x1), 0.05))
+      end
+    end
+    if steer.mode ~= 3 then
+      steer.offset = wrap(steer.angle - raw)
+    end
+    steer.offset = steer.offset * 0.85
+    -- Hands that cross go on turning the same way, half a turn at most.
+    local angle = steer.angle + wrap(raw + steer.offset - steer.angle)
+    steer.angle = math.max(-math.pi, math.min(math.pi, angle))
+    steer.middle = {mx, my, mz}
+    a.phi, b.phi = math.atan(up1, x1), math.atan(up2, x2)
+  elseif mode ~= 0 then
+    local h, c = steer.hand[mode], steer.center or {cx, cy, cz}
+    local x, up = in_controls(h, c[1], c[2], c[3], bike)
+    -- At the very center there is no angle to read.
+    if x * x + up * up > 0.04 ^ 2 then
+      local phi = math.atan(up, x)
+      if steer.phi then
+        local most = math.max(full * 1.25, math.pi / 2)
+        steer.angle = math.max(-most, math.min(most, steer.angle - wrap(phi - steer.phi)))
+      end
+      steer.phi, h.phi = phi, phi
+    end
+  end
+  steer.mode, steer.bike = mode, bike
+
+  if mode == 0 then
+    if steer.driving then
+      steer.driving = false
+      nunchuk.release(1, "Stick")
+      pad.release(1, "Main Stick")
+    end
+    return
+  end
+  local size = (math.abs(steer.angle) - dead) / math.max(full - dead, 0.05)
+  size = math.max(0, math.min(1, size))
+  local y, side = vr.axis("left", "thumbstick_y"), steer.angle < 0 and -1 or 1
+  steer.stick = side * size
+  steer.driving = true
+  -- The game reads the Nunchuk's stick from 16 to 93 of 127, a GameCube controller's from 15 to 72
+  -- (a little more: all the way is all the way).
+  local on = size > 0 and side or 0
+  nunchuk.set_stick(1, "Stick", on * (16 + 82 * size) / 127, y)
+  pad.set_stick(1, "Main Stick", on * (15 + 66 * size) / 127, y)
+end
+
+-- Where the driver's hand goes instead of the animation's place, in the kart body's frame, or nil.
+-- rig: the rig's frame -> the body's.
+local function own_hand(accessor, arm, side, rig)
+  local h, S = steer.hand[side], arm.S[3]
+  if steer.mode & side ~= 0 then
+    if steer.bike or not h.phi then
+      return nil                          -- the game turns a handlebar and the hands on it
+    end
+    -- On the rim, where the hand is about the wheel: the seated hand turned about the axis.
+    local seat_l, seat_r = steer.seat[1], steer.seat[2]
+    local ox, oy, oz = (seat_l[4] + seat_r[4]) / 2, (seat_l[8] + seat_r[8]) / 2,
+                       (seat_l[12] + seat_r[12]) / 2
+    local x, y, z = S[4] - ox, S[8] - oy, S[12] - oz
+    -- Counterclockwise as the driver sees it: from the right (- x) to up the wheel.
+    local turn = h.phi - math.atan(LEAN_C * y + LEAN_S * z, -x)
+    local c, s = math.cos(turn), math.sin(turn)
+    local r = {}
+    for column = 1, 4 do
+      local vx, vy, vz = S[column], S[column + 4], S[column + 8]
+      if column == 4 then
+        vx, vy, vz = x, y, z
+      end
+      local right, up, off = -vx, LEAN_C * vy + LEAN_S * vz, LEAN_C * vz - LEAN_S * vy
+      right, up = right * c - up * s, right * s + up * c
+      r[column], r[column + 4], r[column + 8] = -right, LEAN_C * up - LEAN_S * off,
+                                                LEAN_S * up + LEAN_C * off
+    end
+    r[4], r[8], r[12] = r[4] + ox, r[8] + oy, r[12] + oz
+    return r
+  end
+  if not (h.valid and rig) then
+    return nil
+  end
+  -- Free: the controller. A fist on the wheel at a quarter to three is the seated hand; yours is
+  -- turned from it as your grip is turned from that fist.
+  local G = {rig[1], rig[2], rig[3], rig[5], rig[6], rig[7], rig[9], rig[10], rig[11]}
+  local n = math.sqrt(G[1] ^ 2 + G[4] ^ 2 + G[7] ^ 2)
+  if n < 1e-3 then
+    return nil
+  end
+  for i = 1, 9 do
+    G[i] = G[i] / n
+  end
+  -- The fist's axes in the body's frame, as rows: across the palm, back, down the thumb.
+  local D = mul33(mul33(G, h.R), {-1, 0, 0, 0, LEAN_S, -LEAN_C, 0, -LEAN_C, -LEAN_S})
+  local W = mul33(D, {S[1], S[2], S[3], S[5], S[6], S[7], S[9], S[10], S[11]})
+  -- From the wrist to what it holds, turned with it.
+  local body = mem.ptr(accessor + 0x08) or 0
+  local px, py, pz = transform(rig, h.x, h.y, h.z)
+  local gx, gy, gz
+  if not steer.bike then
+    for _, o in ipairs({0xA8, 0xD8}) do
+      local x, y, z = mem.f32(body + o + 0x0C), mem.f32(body + o + 0x1C), mem.f32(body + o + 0x2C)
+      if finite(x, y, z) and x * S[4] > 0 then
+        gx, gy, gz = x - S[4], y - S[8], z - S[12]
+      end
+    end
+  end
+  if not gx or gx * gx + gy * gy + gz * gz > 30 ^ 2 then
+    gx, gy, gz = 0, 0, 0
+  end
+  return {W[1], W[2], W[3], px - (D[1] * gx + D[2] * gy + D[3] * gz),
+          W[4], W[5], W[6], py - (D[4] * gx + D[5] * gy + D[6] * gz),
+          W[7], W[8], W[9], pz - (D[7] * gx + D[8] * gy + D[9] * gz)}
+end
+
+-- Puts your hands in place of the animation's (arm.hand, for steer_hands). Returns whether any is
+-- yours.
+local function place_own_hands(accessor, arms)
+  if not arms then
+    return false
+  end
+  local wanted = settings.steering == 0 and settings.own_hands
+  -- The thumbstick steers: the hands go to the wheel.
+  if steer.mode == 0 and math.abs(vr.axis("left", "thumbstick_x")) > 0.25 then
+    steer.stick_time = STICK_HANDS
+  else
+    steer.stick_time = math.max(0, steer.stick_time - 1)
+  end
+  local rig
+  local anchor = wanted and {vr.camera_anchor()}
+  local camera = wanted and steer.camera and invert(steer.camera)
+  if anchor and #anchor == 12 and camera then
+    rig = compose(arms.inverse, compose(camera, anchor))
+    for i = 1, 12 do
+      if i % 4 ~= 0 then
+        rig[i] = rig[i] * applied_upm
+      end
+    end
+  end
+  steer.seat = {arms[1].S[3], arms[2].S[3]}
+  tell_items(settings.hand_items and rig)
+  local any = false
+  for side, arm in ipairs(arms) do
+    local holding = steer.mode & side ~= 0
+    local own = wanted and (holding or steer.stick_time == 0 or side == 2 and item.shown) and
+                own_hand(accessor, arm, side, rig)
+    if own and not finite_t(own, 12) then
+      own = nil
+    end
+    local mix = steer.mix[side] + (own and 1 or -1) / 8
+    mix = math.max(0, math.min(1, mix))
+    -- A hand that goes back to the wheel leaves from where it was last.
+    own = own or mix > 0 and steer.hand[side].last
+    if own and mix > 0 then
+      steer.hand[side].last = own
+      local N, S, r = arm.N[3], arm.S[3], {}
+      for i = 1, 12 do
+        r[i] = N[i] + (own[i] - N[i]) * mix
+      end
+      for column = 1, 3 do
+        local have = math.sqrt(r[column] ^ 2 + r[column + 4] ^ 2 + r[column + 8] ^ 2)
+        local want = math.sqrt(S[column] ^ 2 + S[column + 4] ^ 2 + S[column + 8] ^ 2)
+        for row = 0, 8, 4 do
+          r[column + row] = r[column + row] * want / math.max(have, 1e-3)
+        end
+      end
+      arm.hand, any = r, true
+      tell_wrist(side, r)
+    end
+    steer.mix[side] = mix
+  end
+  return any
+end
+
+local CALL, CALL_MASK = 0x48000001, 0xFC000003
+
+-- The hooks in a version's code. The caves follow each other in the scratch memory.
+local function hooks_of(r)
+  return {
+    {at = r.body_hook, original = 0x7DE37B78, cave = BODY_CAVE, cave_end = FACE_CAVE,
+     text = body_cave,
+     -- The end of the normal matrix loop; "mr r4, r14; bl DCFlushRangeNoSync; cmpwi r16, 0".
+     signature = {{-4, 0x4180FF78}, {4, 0x7DC47378}, {8, CALL, CALL_MASK}, {12, 0x2C100000}}},
+    {at = r.face_hook, original = 0x80010014, cave = FACE_CAVE,
+     cave_end = HOLD, text = face_cave,
+     -- "addi r4, r31, 0x30; bl PSMTXInvXpose"; "lwz r31, 0xC(r1); lwz r30, 8(r1)".
+     signature = {{-8, 0x389F0030}, {-4, CALL, CALL_MASK}, {4, 0x83E1000C}, {8, 0x83C10008}}},
+    {at = r.view_hook, original = 0x7C0802A6, cave = VIEW_CAVE,
+     cave_end = POSE, text = view_cave,
+     -- "stwu r1, -0xA0(r1)"; "stw r0, 0xA4(r1); stfd f31, 0x90(r1)".
+     signature = {{-4, 0x9421FF60}, {4, 0x900100A4}, {8, 0xDBE10090}}},
+  }
+end
+
+-- Finds the version of the game by its code, not its ID: the one with at least two of the three
+-- hooks (a mod may have changed the code at one of them). False until it is in memory.
+local missing_logged = false
+local function find_region()
+  for _, r in ipairs(REGIONS) do
+    local found, fits = hooks_of(r), 0
+    for _, hook in ipairs(found) do
+      if signature_fits(hook) then fits = fits + 1 end
+    end
+    if fits >= 2 then
+      region, hooks = r, found
+      log("Mario Kart Wii", r.name, "(" .. game.id() .. ")")
+      return true
+    end
+  end
+  if not missing_logged and game.field() > 600 then
+    missing_logged = true
+    warn("the code of", game.id(), "is not a known version of Mario Kart Wii")
+  end
+  return false
+end
+
+function on_load()
+  disarm()
+  apply_options(settings.upm)
+  if find_region() then
+    install()
+  end
+end
+
+function on_state_loaded()
+  if not region then return end
+  disarm()
+  for _, hook in ipairs(hooks) do
+    hook.installed = false
+  end
+  install()
+  reset_eye()
+  release_pose()
+  stable.valid = false
+  model, wheel, calm, waited = nil, nil, 0, 0
+  race = {choice = nil, intro = true, stage = 0, clicking = false, blocked = false}
+end
+
+function on_unload()
+  if not region then return end
+  let_go()
+  shake_engines()
+  disarm()
+  uninstall()
+  local accessor = wheel and local_kart()
+  if accessor then
+    turn_wheel(accessor, 0, true)
+  end
+end
+
+function on_setting_changed()
+  apply_options(applied_upm or settings.upm)
+  if region then
+    shake_engines()
+  end
+end
+
+-- The right thumbstick click (on release, the left one not held, the VR menu closed).
+local function poll_click(can_switch)
+  local held = vr.button("right", "thumbstick")
+  if held then
+    if not race.clicking then
+      race.clicking, race.blocked = true, false
+    end
+    if vr.button("left", "thumbstick") or vr.menu_open() then
+      race.blocked = true
+    end
+    return
+  end
+  if not race.clicking then
+    return
+  end
+  race.clicking = false
+  if race.blocked or not settings.click then
+    return
+  end
+  if not can_switch then
+    log("right thumbstick click ignored: no race in progress")
+    return
+  end
+  race.choice = not first_person_now()
+  vr.haptic("right", 0.3, 0.04)
+  log("this race's camera:", race.choice and "first person" or "the game's camera")
+end
+
+-- The eye in the seat for this race: the eye (measured, or its estimate so far) kept behind and
+-- not too high above the controls, and the world scale it gives. Nil while it cannot be known.
+local function seat_eye(driver, body, settings_ptr, scn, safe)
+  if eye.seat then
+    return eye.seat
+  end
+  local B = {mem.f32s(body + 0x1C, 12)}
+  if not finite_t(B, 12) then
+    return nil
+  end
+  if model and model.head_id and scn then
+    local palette = mem.ptr(scn + 0xEC)
+    local H = palette and {mem.f32s(palette + model.head_id * 48, 12)}
+    local measured
+    if H and finite_t(H, 12) then
+      local ex, ey, ez
+      if model.eye then
+        ex, ey, ez = to_local(B, transform(H, model.eye[1], model.eye[2], model.eye[3]))
+      else
+        -- No eyes in the model (a Mii's head is another model): above and ahead of the bone.
+        ex, ey, ez = to_local(B, H[4], H[8], H[12])
+        if ex then ey, ez = ey + 8, ez + 8 end
+      end
+      if ex then measured = {ex, ey, ez} end
+    end
+    local measuring = not eye.value
+    observe_eye(measured, safe)
+    if measuring and eye.value then
+      latch_pose(B, scn)
+    end
+  end
+  local e = eye_estimate()
+  if not e and model and model.head then
+    -- The bind pose: the head's model matrix in the driver's placement.
+    local bind = {mem.f32s(model.head + 0x70, 12)}
+    local place = {mem.f32s(driver + 0x78, 12)}
+    if finite_t(bind, 12) and finite_t(place, 12) then
+      if model.eye then
+        e = {transform(place, transform(bind, model.eye[1], model.eye[2], model.eye[3]))}
+      else
+        e = {transform(place, bind[4], bind[8] + 8, bind[12] + 8)}
+      end
+    end
+  end
+  if not e then
+    -- The vehicle's seat for this character.
+    local seat = mem.ptr(settings_ptr + 0x1C)
+    local h, d = seat and mem.f32(seat), seat and mem.f32(seat + 4)
+    e = {0, 110 + (finite(h) and math.abs(h) < 400 and h or 0),
+         finite(d) and math.abs(d) < 400 and d or 0}
+  end
+
+  -- The world scale: tall characters sit higher, so the world grows with their eyes.
+  local upm = settings.upm * math.min(math.max(e[2] / 100, 1), 2.5)
+  local x, y, z = e[1], e[2], e[3]
+  -- The eye stays at least 45 cm behind the controls and at most 40 cm above them.
+  local left, right = {mem.f32s(body + 0xA8, 12)}, {mem.f32s(body + 0xD8, 12)}
+  if finite_t(left, 12) and finite_t(right, 12) then
+    local cx, cy, cz = (left[4] + right[4]) / 2, (left[8] + right[8]) / 2, (left[12] + right[12]) / 2
+    local radius = math.abs(left[4] - right[4]) / 2
+    if mem.u32(settings_ptr) ~= 0 then
+      -- A bike: the grips are on the handlebar.
+      local handle = {mem.f32s(body + 0x238 + 0x1C, 12)}
+      if finite_t(handle, 12) then
+        cx, cy, cz = to_local(B, transform(handle, cx, cy, cz))
+      else
+        cx = nil
+      end
+    end
+    if cx and finite(cx, cy, cz) then
+      local clearance = math.min(math.max(0.40 + radius / upm * 0.3, 0.45), 0.65) * upm
+      z = math.min(z, cz - clearance)
+      local limit = cy + 0.40 * upm
+      if limit >= 5 then y = math.min(y, limit) end
+    end
+  end
+  if eye.value then
+    eye.seat = {x, y, z, upm}
+    log(string.format("seated eye at (%.1f, %.1f, %.1f) units, measured at (%.1f, %.1f, %.1f)",
+                      x, y, z, e[1], e[2], e[3]))
+  end
+  return {x, y, z, upm}
+end
+
+-- Publishes this field's anchor; returns the driver's model director, the driver and whether its
+-- animation is not driving (a trick, a hit) when the view is in the seat.
+local function update(accessor)
+  local body = mem.ptr(accessor + 0x08)
+  local driver = mem.ptr(accessor + 0x14)
+  local movement = mem.ptr(accessor + 0x28)
+  local state = mem.ptr(accessor + 0x04)
+  local settings_ptr = mem.ptr(accessor + 0x00)
+  if not (body and driver and movement and state and settings_ptr) then
+    return nil
+  end
+  local physics = mem.ptr(body + 0x90)
+  local dynamics = physics and mem.ptr(physics + 0x04)
+  if not dynamics then
+    return nil
+  end
+  local P = {mem.f32s(physics + 0x9C, 12)}
+  local px, py, pz = mem.f32s(dynamics + 0x68, 3)
+  if not (finite_t(P, 12) and finite(px, py, pz)) then
+    return nil
+  end
+  local sx, sy, sz = player_scale(accessor)
+  local damage = mem.ptr(accessor + 0x2C)
+  local damaged = damage ~= nil and mem.u32(damage + 0x1C) ~= 0xFFFFFFFF
+
+  -- The driver's models (+ 0x10 the current one) and eyes.
+  local director = mem.ptr(driver + 0x6C)
+  local mdl = director and mem.ptr(director + 0x0C)
+  if not model or model.mdl ~= mdl then
+    model = read_model(mdl)
+    reset_eye()
+  end
+  if eye.driver ~= driver then
+    reset_eye()
+    eye.driver = driver
+  end
+  local current = director and mem.ptr(director + 0x10, 0)
+  local trick = (mem.u32(state + 0x08) or 0) & TRICK ~= 0
+  local in_bullet = (mem.u32(state + 0x0C) or 0) & BULLET_BILL ~= 0
+  local seat = eye.seat
+  if not seat then
+    local safe = calm >= CALM and
+                 math.abs(sx - 1) < 0.001 and math.abs(sy - 1) < 0.001 and math.abs(sz - 1) < 0.001
+    seat = seat_eye(driver, body, settings_ptr, current, safe)
+    if not seat then
+      return nil
+    end
+  end
+
+  -- "Leans, the view with it": the driver's eye across the seat, in the kart's frame.
+  local target = 0
+  local palette = current and mem.ptr(current + 0xEC)
+  local key = model and (model.head_id or 0) * 48
+  if settings.lean == 1 and eye.value and palette and key and not damaged and not trick and
+      not in_bullet and mem.valid(palette + key, 48) then
+    local H = {mem.f32s(palette + key, 12)}
+    local ex, ey, ez = H[4], H[8], H[12]
+    if model.eye then
+      ex, ey, ez = transform(H, model.eye[1], model.eye[2], model.eye[3])
+    end
+    local across = finite_t(H, 12) and
+        to_local({P[1], P[2], P[3], px, P[5], P[6], P[7], py, P[9], P[10], P[11], pz}, ex, ey, ez)
+    if across then
+      target = math.max(-LEAN_MAX, math.min(LEAN_MAX, across - eye.value[1]))
+    end
+  end
+  lean = lean + math.max(-LEAN_STEP, math.min(LEAN_STEP, target - lean))
+  local x, y, z, upm = (seat[1] + lean) * sx, seat[2] * sy, seat[3] * sz, seat[4] * sy
+
+  -- The seat: the simulation's position; its orientation per the rotation setting.
+  local R
+  if settings.rotation == 0 then
+    local dx, _, dz = mem.f32s(movement + 0x5C, 3)
+    local n = finite(dx, dz) and math.sqrt(dx * dx + dz * dz) or 0
+    if n < 0.1 then
+      dx, dz, n = P[3], P[11], math.sqrt(P[3] ^ 2 + P[11] ^ 2)
+    end
+    local yaw = stable_yaw(dx / n, dz / n, damaged)
+    local c, s = math.cos(yaw), math.sin(yaw)
+    R = {c, 0, s, 0, 1, 0, -s, 0, c}
+  else
+    stable.valid = false
+    R = {P[1], P[2], P[3], P[5], P[6], P[7], P[9], P[10], P[11]}
+  end
+  local wx = px + R[1] * x + R[2] * y + R[3] * z
+  local wy = py + R[4] * x + R[5] * y + R[6] * z
+  local wz = pz + R[7] * x + R[8] * y + R[9] * z
+  local head = {R[1], R[2], R[3], wx, R[4], R[5], R[6], wy, R[7], R[8], R[9], wz}
+
+  -- The heading: the seat's forward axis (z) with the world's up as its y, which the engine
+  -- makes perpendicular to z: Climb pitches with the kart and never rolls; Level has no pitch.
+  if settings.rotation == 2 then
+    mem.write_f32s(HEADING, table.unpack(P, 1, 12))
+  else
+    local fx, fy, fz = R[3], R[6], R[9]
+    mem.write_f32s(HEADING, fz, 0, fx, wx, 0, 1, fy, wy, -fx, 0, fz, wz)
+  end
+
+  if math.abs(upm - (applied_upm or 0)) > 0.01 then
+    apply_options(upm)
+  end
+  -- The kart must be in front of the race camera, or the camera is not the race's.
+  local camera = draw_camera(px, py, pz)
+  local v9, v10, v11, v12 = mem.f32s(camera + 32, 4)
+  local vz = finite(v9, v10, v11, v12) and v9 * px + v10 * py + v11 * pz + v12
+  if not vz or vz >= 0 or vz < -5000 then
+    return nil
+  end
+  if not vr.set_camera_anchor_matrices(head, camera, "view", HEADING) or not model then
+    return nil
+  end
+  steer.camera = {mem.f32s(camera, 12)}
+  return director, driver, trick or damaged
+end
+
+local was_first_person = false
+
+function on_frame()
+  if not region and (game.field() % 60 ~= 0 or not find_region()) then
+    return
+  end
+  if game.field() % 60 == 0 or not installed() then
+    install()
+  end
+  announce_items()
+  if not vr.camera_anchor_active() then
+    -- Nothing to do until the Camera Anchor can hold the camera; the races start over on the
+    -- default camera.
+    if armed then disarm() end
+    release_pose()
+    let_go()
+    shake_engines()
+    if was_first_person then
+      was_first_person = false
+      log("the game's camera (Camera Anchor off)")
+    end
+    race.choice, race.clicking = nil, false
+    local accessor = wheel and local_kart()
+    if accessor then
+      turn_wheel(accessor, 0, true)
+    end
+    wheel = nil
+    return
+  end
+  local accessor = local_kart()
+  local manager = mem.ptr(region.race_manager)
+  local stage = manager and mem.u32(manager + 0x28)
+  if not accessor or not stage then
+    -- No race: the next one starts on the default camera.
+    race.choice, race.intro, race.stage = nil, true, 0
+    wheel, calm, waited = nil, CALM, 0
+    release_pose()
+    let_go()
+    shake_engines()
+    poll_click(false)
+    if armed then disarm() end
+    was_first_person = false
+    return
+  end
+  -- A new race, or the same one restarted.
+  if stage == 0 or stage < race.stage then
+    race.choice = nil
+  end
+  race.intro, race.stage = stage == 0, stage
+  poll_click(not race.intro)
+  local state = mem.ptr(accessor + 0x04)
+  watch_kart(accessor)
+  local in_bullet = state ~= nil and (mem.u32(state + 0x0C) or 0) & BULLET_BILL ~= 0
+  local director, driver, busy
+  if not race.intro and first_person_now() and (not in_bullet or settings.bullet == 1) then
+    director, driver, busy = update(accessor)
+  else
+    release_pose()
+  end
+  steer_wheel(accessor, manager, stage)
+  if director and settings.shake ~= 2 then
+    calm_engines(accessor)
+  else
+    shake_engines()
+  end
+  if (director ~= nil) ~= was_first_person then
+    was_first_person = director ~= nil
+    log(was_first_person and "first person" or "the game's camera",
+        was_first_person and string.format("(%s, upm %.0f)", ROTATIONS[settings.rotation + 1],
+                                           applied_upm or 0) or "")
+  end
+  -- The view cave copies the camera of the driver's draw for the next field, and your driver
+  -- sits still while the view is in its seat (hidden whole, it needs not; a Mii's face follows
+  -- the game's pose, so a Mii sits still only with its face hidden).
+  -- The driver's arms, unless they are at rest in the seated pose already.
+  local arms = director and (settings.hands or hands.weight > 0 or not hands.drawn) and
+               read_arms(accessor, director)
+  if arms and settings.hands and place_own_hands(accessor, arms) then
+    -- Your own hands do not let go in a trick or when hit.
+    busy = false
+  end
+  if not director then
+    turn_wheel(accessor, 0, true)
+  elseif steer.mode ~= 0 and not in_bullet then
+    turn_wheel(accessor, steer.angle, true)
+  elseif not arms or not settings.hands or busy or in_bullet then
+    turn_wheel(accessor, 0)
+  else
+    local angle = hands_angle(arms)
+    if angle then
+      turn_wheel(accessor, angle)
+    end
+  end
+  if director and hooks[3].installed and arm_views(director) then
+    local holding = settings.lean == 0 and not in_bullet and
+                    (settings.hide == 0 or settings.hide == 2 and not mem.ptr(driver + 0x100)) and
+                    hold_pose(accessor, director, arms, busy)
+    if not holding then
+      mem.write_u32(HOLD, 0)
+    end
+  else
+    release_pose()
+  end
+  -- Hide the driver (both its models, and a Mii's face) while the anchor holds the camera.
+  local hide = director and installed() and model
+  local ids = hide and (settings.hide == 0 and model.head_ids or settings.hide == 1 and "all")
+  local bike = ids and mem.u32(mem.ptr(accessor) or 0) ~= 0
+  local head = model and model.head_id
+  if bike and settings.hide == 0 and settings.bike_body and model.body_ids and model.body_target then
+    ids, head = model.body_ids, model.body_target
+  end
+  if not ids then
+    if armed then disarm() end
+    return
+  end
+  if armed and armed.director == director and armed.ids == ids and
+      game.field() - armed.field < 60 then
+    return
+  end
+  armed = {director = director, ids = ids, field = game.field()}
+  local lo, hi = 0xFFFFFFFF, 0xFFFFFFFF
+  if ids ~= "all" then
+    lo, hi = mask_of(ids)
+  end
+  -- The hidden matrices all fall on the head's origin (the whole driver too).
+  mem.write_u32(TARGET, head and head < model.count and head * 48 or 0)
+  -- Each model's view matrices: two sets (+ 0xF4), the model's matrices each.
+  for i = 0, SLOT_COUNT - 1 do
+    local scn = mem.ptr(director + 0x14 + i * 4, 0)
+    local start = scn and mem.u32(scn + 0xE8) == model.mdl and mem.ptr(scn + 0xF4)
+    local slot = SLOTS + i * SLOT_SIZE
+    if start then
+      mem.write_u32(slot, start)
+      mem.write_u32(slot + 4, start + 2 * model.count * 48)
+      mem.write_u32(slot + 8, lo)
+      mem.write_u32(slot + 12, hi)
+    else
+      mem.write_u32(slot, 0)
+      mem.write_u32(slot + 4, 0)
+    end
+  end
+  -- A Mii's head is a model of its own (+ 0x100), two in turn as well: their view matrix (+ 0x110).
+  local face = mem.ptr(driver + 0x100)
+  for i = 0, 1 do
+    local head = face and mem.ptr(face + 0x14 + i * 4, 0)
+    mem.write_u32(FACES + i * 4, head and head + 0x110 or 0)
+  end
+  mem.write_u32(ARMED, 1)
+end

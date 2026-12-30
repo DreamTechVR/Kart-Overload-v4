@@ -10,6 +10,36 @@
 namespace Pulsar {
 namespace Network {
 
+//Hands of VR players: announced in the last byte of RACEHEADER1, which the game leaves at 0, and only sent to those who announce it too
+static u8 handsVersions[12];
+
+static void AddHands(RKNet::PacketHolder<PulRH1>& packetHolder) {
+    if(!VR::ONLINE_SYNC || packetHolder.bufferSize < sizeof(PulRH1Hands)) return;
+    packetHolder.packet->unknown_0x25[2] = VR::SYNC_VERSION;
+    const RKNet::Controller* controller = RKNet::Controller::sInstance;
+    for(int aid = 0; aid < 12; ++aid) {
+        if(handsVersions[aid] != VR::SYNC_VERSION) continue;
+        for(int i = 0; i < 2; ++i) {
+            if(controller->splitToSendRACEPackets[i][aid]->GetPacketHolder<PulRH1>() != &packetHolder) continue;
+            VR::FillHandPacket(static_cast<PulRH1Hands*>(packetHolder.packet)->hands);
+            packetHolder.packetSize = sizeof(PulRH1Hands);
+            return;
+        }
+    }
+}
+
+static void ReceiveHands(u32 aid, const RKNet::PacketHolder<PulRH1>& holder) {
+    if(!VR::ONLINE_SYNC || aid >= 12) return;
+    handsVersions[aid] = holder.packet->unknown_0x25[2];
+    if(handsVersions[aid] != VR::SYNC_VERSION || holder.packetSize != sizeof(PulRH1Hands)) return;
+    const RKNet::Controller* controller = RKNet::Controller::sInstance;
+    for(int playerId = 0; playerId < 12; ++playerId) {
+        if(controller->aidsBelongingToPlayerIds[playerId] != aid) continue;
+        VR::ReceiveHandPacket(playerId, static_cast<const PulRH1Hands*>(holder.packet)->hands);
+        return; //the first one: VR is for one player
+    }
+}
+
 //Fixes for spectating
 void BeforeRH1Send(RKNet::PacketHolder<PulRH1>& packetHolder, PulRH1* packet, u32 len) {
     packetHolder.Copy(packet, len);
@@ -18,6 +48,7 @@ void BeforeRH1Send(RKNet::PacketHolder<PulRH1>& packetHolder, PulRH1* packet, u3
         packetHolder.packetSize += sizeof(Network::PulRH1) - sizeof(RKNet::RACEHEADER1Packet); //this has been changed by copy so it's safe to do this
         packetHolder.packet->pulsarTrackId = static_cast<u16>(CupsConfig::sInstance->GetWinning());
         packetHolder.packet->variantIdx = CupsConfig::sInstance->GetCurVariantIdx();
+        AddHands(packetHolder);
     }
 }
 kmCall(0x80655458, BeforeRH1Send);
@@ -32,9 +63,10 @@ static void AfterRH1Reception(register u8* aidArrDest, const RKNet::PacketHolder
     const u32 packetSize = holder.packetSize;
     CourseId track;
     u8 variantIdx = 0;
-    if(packetSize == sizeof(PulRH1)) track = static_cast<CourseId>(packet->pulsarTrackId);
+    if(packetSize >= sizeof(PulRH1)) track = static_cast<CourseId>(packet->pulsarTrackId);
     else track = static_cast<CourseId>(packet->trackId);
     data->trackId = track;
+    ReceiveHands(data - &RKNet::RH1Handler::sInstance->rh1Data[0], holder);
     memcpy(aidArrDest, &packet->aidsBelongingToPlayerIds[0], len);
 }
 kmCall(0x806652d0, AfterRH1Reception);

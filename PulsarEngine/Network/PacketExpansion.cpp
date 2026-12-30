@@ -3,7 +3,7 @@
 namespace Pulsar {
 namespace Network {
 
-static const u32 totalRACESize = sizeof(RKNet::RACEPacketHeader) + sizeof(PulRH1) + sizeof(PulRH2) + sizeof(PulSELECT) + 2 * sizeof(PulRACEDATA) + sizeof(PulUSER) + 2 * sizeof(PulITEM) + sizeof(PulEVENT);
+static const u32 totalRACESize = sizeof(RKNet::RACEPacketHeader) + sizeof(PulRH1Hands) + sizeof(PulRH2) + sizeof(PulSELECT) + 2 * sizeof(PulRACEDATA) + sizeof(PulUSER) + 2 * sizeof(PulITEM) + sizeof(PulEVENT);
 class CustomRKNetController { //Exists to make received packets a pointer array so that the size can be variable
 public:
 
@@ -92,7 +92,7 @@ static const u32 sizeArray[8] = {
 */
 
 
-kmWrite8(0x8089a19b, sizeof(PulRH1));
+kmWrite8(0x8089a19b, sizeof(PulRH1Hands));
 kmWrite8(0x8089a19f, sizeof(PulRH2));
 kmWrite8(0x8089a1a3, sizeof(PulSELECT));
 kmWrite8(0x8089a1a7, 2 * sizeof(PulRACEDATA));

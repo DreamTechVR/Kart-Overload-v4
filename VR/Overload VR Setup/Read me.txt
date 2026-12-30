@@ -1,0 +1,24 @@
+OVERLOAD VR SETUP
+Mario Kart Wii: Retro Overload in a VR headset, on a Windows PC
+
+You need:
+ - a VR headset that works with your PC, and its two controllers
+ - your own Mario Kart Wii game file (European, American or Japanese; ISO, WBFS or RVZ)
+ - Mario Kart Wii: Retro Overload, already unzipped
+
+How to:
+ 1. Unzip this whole folder.
+ 2. Double-click "Start VR Setup.bat" and follow the steps.
+ 3. Start your headset's PC program (such as SteamVR), then "Overload in VR".
+
+The setup adds "Dolphin VR", "Dolphin VR User" and "Overload in VR" to your Overload folder. It does not change your game
+file, your other Dolphin or its saves. To remove it, delete those again.
+To update, run the setup again: your settings and saves stay.
+
+Tested with a Quest 3S through SteamVR. Other headsets have not been tested yet.
+
+Credits:
+ - DolphinXR by iChris4 (https://github.com/iChris4/dolphinXR): the VR emulator, and the cockpit script this one is
+   built on. The setup downloads DolphinXR from its own page; it is not included here.
+ - The Dolphin Emulator project.
+files\first-person.lua is free software under the GNU GPL, version 2 or later (see files\GPL-2.0-or-later.txt).

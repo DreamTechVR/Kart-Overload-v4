@@ -10,6 +10,7 @@
 #include <MarioKartWii/RKNet/RH1.hpp>
 #include <MarioKartWii/RKNet/RH2.hpp>
 #include <MarioKartWii/RKNet/USER.hpp>
+#include <Race/VR/HandSync.hpp>
 
 /*
 Each section has its own way of transmitting the extra data for now:
@@ -48,6 +49,9 @@ struct PulRH1 : public RKNet::RACEHEADER1Packet {
     u8 almostKOdCounter;
     u8 finalPercentageSum; //to be divided by racecount at the end of the GP
 
+};
+struct PulRH1Hands : public PulRH1 { //only between players who both announce it (PulRH1.cpp), a longer packet than expected disconnects
+    VR::HandPacket hands;
 };
 struct PulRH2 : public      RKNet::RACEHEADER2Packet {};
 struct PulROOM : public     RKNet::ROOMPacket {

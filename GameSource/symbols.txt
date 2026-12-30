@@ -1932,3 +1932,9 @@ __dt__20MenuModelBRRESHandleFv = 0x8081e29c
 LoadDriverModel__20MenuModelBRRESHandleFR13ModelDirector11CharacterId = 0x8081e78c
 ToggleTransparent__13ModelDirectorFb = 0x8055f34c
 Load__16MenuKartModelMgrFv=0x80832d00
+#MKWRO VR
+Init__Q24Item7ManagerFv = 0x80799794
+ClearAll__Q24Item15PlayerInventoryFv = 0x807bc9c0
+GetResMdl__Q23EGG8ScnMdlExFv = 0x80230fd4
+GetResNode__Q34nw4r3g3d6ResMdlCFPCc = 0x8004e2a0
+CalcWorld__Q34nw4r3g3d7ScnRootFv = 0x8006f9c0
