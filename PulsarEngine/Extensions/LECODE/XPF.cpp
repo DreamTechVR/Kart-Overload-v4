@@ -127,7 +127,8 @@ bool XPFMgr::CalcConditionBits(u16 val, u8 field) {
         if(val & ((1 << (localPlayerCount - 1)))) ret = true;
     }
     else {
-        u8 range = playerCount > 6 ? (playerCount - 3) / 3 : 0;
+        const u8 count = playerCount > 12 ? 12 : playerCount; //MKWRO: the bits end there
+        u8 range = count > 6 ? (count - 3) / 3 : 0;
         if(val & ((1 << (4 + (range * 2) + (localPlayerCount - 1))))) ret = true;
     }
     if((val & 0x4000) && field == 2 && (mode == MODE_TIME_TRIAL || mode == MODE_GHOST_RACE)) ret = true;

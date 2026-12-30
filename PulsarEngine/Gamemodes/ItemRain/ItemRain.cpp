@@ -1,4 +1,5 @@
 #include <kamek.hpp>
+#include <Race/Racers/Engine.hpp>
 #include <MarioKartWii/Item/ItemManager.hpp>
 #include <MarioKartWii/Race/RaceInfo/RaceInfo.hpp>
 #include <MarioKartWii/Race/RaceData.hpp>
@@ -114,10 +115,10 @@ static ItemObjId GetRandomItem() {
 static void DespawnItems(bool checkDistance) {
     Item::Manager* mgr = Item::Manager::sInstance;
     u8 playerCount = 0;
-    Vec3 playerPositions[12];
+    static Vec3 playerPositions[Racers::MAX_ENGINE_RACERS];
     if (checkDistance) {
         playerCount = System::sInstance->nonTTGhostPlayersCount;
-        for (int i = 0; i < playerCount && i < 12; i++) {
+        for (int i = 0; i < playerCount && i < Racers::MAX_ENGINE_RACERS; i++) {
             const Kart::Player* kart = mgr->players[i].kartPlayer;
             if (kart) playerPositions[i] = kart->GetPosition();
             else playerPositions[i].x = playerPositions[i].y = playerPositions[i].z = 1.0e9f;
@@ -132,7 +133,7 @@ static void DespawnItems(bool checkDistance) {
             bool shouldDespawn = obj->duration > sMaxItemLifetime;
             if (checkDistance && obj->duration >= 300) {
                 bool farFromAll = true;
-                for (int k = 0; k < playerCount && k < 12 && farFromAll; k++) {
+                for (int k = 0; k < playerCount && k < Racers::MAX_ENGINE_RACERS && farFromAll; k++) {
                     const float dx = obj->position.x - playerPositions[k].x;
                     const float dy = obj->position.y - playerPositions[k].y;
                     const float dz = obj->position.z - playerPositions[k].z;

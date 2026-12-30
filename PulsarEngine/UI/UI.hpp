@@ -188,6 +188,10 @@ enum BMG {
     BMG_CONSOLE_TITLE = 0x2940,
     BMG_CONSOLE_BOTTOM = 0x2941, //track count as int 0
     BMG_CONSOLE_CUP = 0x2942, //filtered cup name: console name as string 0, cup number as int 0
+    //MKWRO: the racer count on the VS rules page
+    BMG_RACERS = 0x2960,
+    BMG_RACERS_VALUE = 0x2961, //the count as int 0
+    BMG_RACERS_BOTTOM = 0x2962,
     BMG_TEAMS_BOTTOM = 0x2910,
     BMG_TEAMS_ENABLED = 0x2912,
     BMG_TEAMS_DISABLED = 0x2913,

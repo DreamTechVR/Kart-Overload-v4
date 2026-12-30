@@ -109,7 +109,8 @@ bool CPUItemFix(KartAIController& kartAI) {
 //kmCall(0x807414d8, CPUItemFix);
 
 u32 LdbRows(u32 def) {
-    return System::sInstance->nonTTGhostPlayersCount;
+    const u32 count = System::sInstance->nonTTGhostPlayersCount;
+    return count < 12 ? count : 12; //MKWRO: with more racers only the best 12 are shown
 }
 kmBranch(0x8085c500, LdbRows);
 

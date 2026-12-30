@@ -15,6 +15,7 @@
 #include <PulsarSystem.hpp>
 #include <core/rvl/dvd/dvd.hpp>
 #include <core/RK/RKSystem.hpp>
+#include <Race/Racers/Racers.hpp>
 #include <core/egg/mem/Heap.hpp>
 
 //MKWRO Free Roam. Flow:
@@ -180,6 +181,7 @@ void DriftSelectNext(Pages::Menu& page, PageId id, PushButton& button) {
 
 //Racedata::InitRace -> menusScenario.Init(racesScenario): afterwards, nobody else (no ghost)
 static void InitScenarioNoCPUs(RacedataScenario* menus, const RacedataScenario* prev) {
+    Racers::ApplyCount(*menus); //before the game counts the racers and gives them their starting places
     mkwroScenarioInit(menus, prev);
     if(!selected || !IsOffline() || !IsFreeRoamScenario(*menus)) return;
     for(int i = 1; i < 12; ++i) menus->players[i].playerType = PLAYER_NONE;

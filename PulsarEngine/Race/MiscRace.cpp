@@ -1,4 +1,5 @@
 #include <kamek.hpp>
+#include <Race/Racers/Engine.hpp>
 #include <MarioKartWii/RKNet/RKNetController.hpp>
 #include <MarioKartWii/UI/Ctrl/CtrlRace/CtrlRaceBalloon.hpp>
 #include <MarioKartWii/UI/Ctrl/CtrlRace/CtrlRaceResult.hpp>
@@ -23,7 +24,7 @@ kmWrite32(0x807997e0, 0x60000000);
 static void SetStartingItem(Item::PlayerInventory& inventory, ItemId id, bool isItemForcedDueToCapacity) {
     register u32 playerId;
     asm(mr playerId, r29;);
-    if (Racedata::sInstance->racesScenario.players[playerId].playerType == PLAYER_CPU) return;
+    if (Racers::GetRacer(Racedata::sInstance->racesScenario, playerId).playerType == PLAYER_CPU) return;
     const System* system = System::sInstance;
     const bool isTT = DriverMgr::isTT;
     if (isTT || system->IsContext(PULSAR_MODE_OTT)) {
@@ -42,7 +43,7 @@ kmCall(0x80799808, SetStartingItem);
 
 //From JoshuaMK, ported to C++ by Brawlbox and adapted as a setting
 static int MiiHeads(Racedata* racedata, u32 unused, u32 unused2, u8 id) {
-    CharacterId charId = racedata->racesScenario.players[id].characterId;
+    CharacterId charId = Racers::GetRacer(racedata->racesScenario, id).characterId;
     if (System::sInstance->IsContext(PULSAR_MIIHEADS)) {
         if (charId < MII_M) {
             if (id == 0) charId = MII_M;

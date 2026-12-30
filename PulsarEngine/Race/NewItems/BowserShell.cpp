@@ -1,4 +1,5 @@
 #include <kamek.hpp>
+#include <Race/Racers/Engine.hpp>
 #include <MarioKartWii/Archive/ArchiveMgr.hpp>
 #include <MarioKartWii/Item/ItemManager.hpp>
 #include <MarioKartWii/Item/ItemPlayer.hpp>
@@ -49,7 +50,7 @@ struct ShellModels {
 static ShellModels shells[MAX_SHELLS];
 static u32 shellCount = 0;
 static s32 hasModel = -1; //-1 unknown this race
-static ItemId lastItem[12];
+static ItemId lastItem[Racers::MAX_ENGINE_RACERS];
 static const Item::PlayerObj* usingPlayerObj = nullptr; //set while PlayerObj::UseItem runs
 //Hitbox multiplier per green shell object, indexed by Obj::idx; read by the kart collision stubs below
 float bowserRadiusScale[MAX_GREEN_IDX];
@@ -82,7 +83,7 @@ void ResetBowserShell() {
     shellCount = 0;
     hasModel = -1;
     usingPlayerObj = nullptr;
-    for(int i = 0; i < 12; ++i) lastItem[i] = ITEM_NONE;
+    for(int i = 0; i < Racers::MAX_ENGINE_RACERS; ++i) lastItem[i] = ITEM_NONE;
     for(int i = 0; i < MAX_GREEN_IDX; ++i) bowserRadiusScale[i] = 1.0f;
 #ifdef BOWSER_TEST
     memset(&dbg, 0, sizeof(dbg));
@@ -162,7 +163,7 @@ kmCall(0x80795764, UseItemWrapper);
 static bool CameFromBowserShell(const Item::Obj* obj) {
     const Item::Manager* mgr = Item::Manager::sInstance;
     const u8 playerId = obj->playerUsedItemId;
-    if(mgr == nullptr || playerId >= mgr->playerCount || playerId >= 12) return false;
+    if(mgr == nullptr || playerId >= mgr->playerCount || playerId >= Racers::MAX_ENGINE_RACERS) return false;
     const Item::Player& player = mgr->players[playerId];
     //Spawned by this player's item use: the used item is in PlayerObj::itemId
     if(usingPlayerObj == &player.playerObj) return player.playerObj.itemId == BOWSER_SHELL;
@@ -221,7 +222,7 @@ static void GreenShellSpawnModel(Item::Obj* obj) {
     if(dbg.spawns <= 20) {
         const Item::Manager* mgr = Item::Manager::sInstance;
         const u8 p = obj->playerUsedItemId;
-        const bool valid = mgr != nullptr && p < mgr->playerCount && p < 12;
+        const bool valid = mgr != nullptr && p < mgr->playerCount && p < Racers::MAX_ENGINE_RACERS;
         u32 optBits = 0; //bit n = ScnObj option n (1 gather off, 2-5 calc off, 6/7 draw off, 9 culling)
         const ModelDirector* d = obj->modelDirector;
         if(d != nullptr && d->scnMdlEx[0] != nullptr && d->scnMdlEx[0]->scnObj != nullptr) {
@@ -268,7 +269,7 @@ kmCall(0x807a1644, BowserKartRadius);
 static void RememberItems() {
     const Item::Manager* mgr = Item::Manager::sInstance;
     if(mgr == nullptr) return;
-    for(int i = 0; i < mgr->playerCount && i < 12; ++i) lastItem[i] = mgr->players[i].inventory.currentItemId;
+    for(int i = 0; i < mgr->playerCount && i < Racers::MAX_ENGINE_RACERS; ++i) lastItem[i] = mgr->players[i].inventory.currentItemId;
 #ifdef BOWSER_TEST
     if(dbg.loadCalls != 0 && !dbg.summaryDone) { //once per race, after the objects are set up
         dbg.summaryDone = true;

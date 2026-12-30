@@ -12,6 +12,7 @@ Source code for the game engine of [Mario Kart Wii: Retro Overload](https://www.
 - **Item settings:** every item can be turned off on its own (`PulsarEngine/Race/NewItems/ItemToggles.cpp`)
 - **Languages:** the mod's own text in German, French, Spanish and Japanese (Japanese is not finished or tested on a Japanese disc), chosen by the console's language, with English as backup (`System::LoadLanguage` in `PulsarEngine/PulsarSystem.cpp`)
 - **Console filter** for choosing cups in VS and Time Trials (`PulsarEngine/SlotExpansion/ConsoleFilter.cpp`)
+- **Racers:** choose 2 to 24 racers for offline VS races, or up to 100 in Dolphin (`PulsarEngine/Race/Racers`). Place numbers from 13th on need the pack file `Assets/PlaceFont.bin`, which is not included here. 24 racers has not been tested on a real Wii yet
 - **VR on a PC:** steer with your own hands on the wheel, and hold and throw items with your right hand, using [DolphinXR](https://github.com/iChris4/dolphinXR) v0.6.6. The game's part is in `PulsarEngine/Race/VR`; the setup wizard and the cockpit script are in `VR/Overload VR Setup`. Tested with a Quest 3S through SteamVR. Showing other players your hands online is built but switched off (`ONLINE_SYNC` in `HandSync.hpp`)
 - Settings and crash fixes
 
@@ -28,12 +29,13 @@ You need Windows and CodeWarrior for Wii 1.7 (`mwcceppc.exe`), which is not incl
 - [MelgMKW](https://github.com/MelgMKW/Pulsar) for Pulsar
 - [Retro Rewind Team](https://github.com/Retro-Rewind-Team/rr-pulsar) and ZPL for the Item Rain code that MKWRO's version is adapted from
 - [Retro Rewind Team](https://github.com/Retro-Rewind-Team/rr-pulsar) for the custom characters code that the costumes on the character select screen are based on
+- vinichenzo279-wq for [MKW100](https://github.com/vinichenzo279-wq/mkw100) (GPL-3.0), whose research the Racers setting is based on
 - [iChris4](https://github.com/iChris4/dolphinXR) for DolphinXR and its first-person cockpit script, which the VR script is a changed version of
 - Everyone credited in Pulsar's own README below
 
 ## License
 
-Pulsar is under the MIT License (see `LICENSE`). Item Rain and part of the costume code are adapted from Retro Rewind, which is under the GNU GPL v3, so MKWRO as a whole is released under the GNU GPL v3 (see `LICENSE-GPL-3.0.txt`). The VR script `first-person.lua` is under the GNU GPL v2 or later (see `VR/Overload VR Setup/files/GPL-2.0-or-later.txt`).
+Pulsar is under the MIT License (see `LICENSE`). Item Rain and part of the costume code are adapted from Retro Rewind, and the Racers code uses address lists from MKW100. Both are under the GNU GPL v3, so MKWRO as a whole is released under the GNU GPL v3 (see `LICENSE-GPL-3.0.txt`). The VR script `first-person.lua` is under the GNU GPL v2 or later (see `VR/Overload VR Setup/files/GPL-2.0-or-later.txt`).
 
 ---
 
