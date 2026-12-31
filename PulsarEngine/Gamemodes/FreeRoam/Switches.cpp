@@ -8,6 +8,7 @@
 #include <MarioKartWii/Objects/ObjectsMgr.hpp>
 #include <MarioKartWii/Race/RaceInfo/RaceInfo.hpp>
 #include <MarioKartWii/UI/Page/RaceHUD/RaceHUD.hpp>
+#include <Gamemodes/BowserBattle/BowserBattle.hpp>
 #include <Gamemodes/FreeRoam/FreeRoam.hpp>
 #include <Gamemodes/FreeRoam/Switches.hpp>
 #include <Settings/Settings.hpp>
@@ -302,6 +303,7 @@ static bool IsHere(const Switch& data) { return data.map == GetMap() && strcmp(d
 //Right after the track's own objects: their heap, and the race's scene, are ready
 static void CreateObjects(ObjectsMgr* mgr, bool isMii) {
     mgr->CreateAllObjects(isMii);
+    BowserBattle::CreateObjects();
     zoneSwitchCount = 0;
     coinModelCount = 0;
     ringModels[0] = ringModels[1] = flagModel = catchModel = bossModel = barrierModel = launchModel = nullptr;

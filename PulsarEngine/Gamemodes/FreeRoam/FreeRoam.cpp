@@ -9,6 +9,7 @@
 #include <MarioKartWii/UI/Section/SectionMgr.hpp>
 #include <MarioKartWii/UI/Page/Menu/Menu.hpp>
 #include <SlotExpansion/CupsConfig.hpp>
+#include <Gamemodes/BowserBattle/BowserBattle.hpp>
 #include <Gamemodes/FreeRoam/FreeRoam.hpp>
 #include <Gamemodes/FreeRoam/ZoneData.hpp>
 #include <Gamemodes/ItemRain/ItemRain.hpp>
@@ -183,6 +184,7 @@ void DriftSelectNext(Pages::Menu& page, PageId id, PushButton& button) {
 static void InitScenarioNoCPUs(RacedataScenario* menus, const RacedataScenario* prev) {
     Racers::ApplyCount(*menus); //before the game counts the racers and gives them their starting places
     mkwroScenarioInit(menus, prev);
+    BowserBattle::SetScenario(*menus);
     if(!selected || !IsOffline() || !IsFreeRoamScenario(*menus)) return;
     for(int i = 1; i < 12; ++i) menus->players[i].playerType = PLAYER_NONE;
     menus->ComputePlayerCounts(&menus->playerCount, &menus->screenCount, &menus->localPlayerCount);

@@ -6,6 +6,7 @@
 #include <MarioKartWii/GlobalFunctions.hpp>
 #include <MarioKartWii/Driver/DriverManager.hpp>
 #include <Settings/Settings.hpp>
+#include <Gamemodes/BowserBattle/BowserBattle.hpp>
 
 namespace Pulsar {
 namespace Race {
@@ -82,6 +83,7 @@ static void BattleGlitchEnable() {
         if ((newInputs & toggleInput) == toggleInput) system->ottHideNames = !system->ottHideNames;
         if (system->ottHideNames) maxDistance -= maxDistance;
     }
+    if(BowserBattle::IsActive()) maxDistance = 0.0f; //his kart is parked above the arena
     RaceBalloons::maxDistanceNames = maxDistance;
 }
 RaceFrameHook BattleGlitch(BattleGlitchEnable);

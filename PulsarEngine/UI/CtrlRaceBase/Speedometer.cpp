@@ -1,10 +1,12 @@
 #include <MarioKartWii/Kart/KartManager.hpp>
 #include <UI/CtrlRaceBase/Speedometer.hpp>
 #include <Settings/Settings.hpp>
+#include <Gamemodes/BowserBattle/BowserBattle.hpp>
 
 namespace Pulsar {
 namespace UI {
 u32 CtrlRaceSpeedo::Count() {
+    if(BowserBattle::IsSelectedOffline()) return 0; //on foot
     if(Settings::Mgr::Get().GetSettingValue(Settings::SETTINGSTYPE_RACE, SETTINGRACE_RADIO_SOM) == RACESETTING_SOM_DISABLED) return 0;
     const RacedataScenario& scenario = Racedata::sInstance->racesScenario;
     u32 localPlayerCount = scenario.localPlayerCount;

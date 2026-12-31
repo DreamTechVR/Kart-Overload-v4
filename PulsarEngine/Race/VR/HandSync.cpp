@@ -9,6 +9,7 @@
 #include <MarioKartWii/Kart/KartPlayer.hpp>
 #include <MarioKartWii/Race/RaceData.hpp>
 #include <PulsarSystem.hpp>
+#include <Gamemodes/BowserBattle/BowserBattle.hpp>
 #include <Race/VR/HandItem.hpp>
 #include <Race/VR/HandSync.hpp>
 
@@ -306,6 +307,7 @@ static void PlaceHands(RemoteHands& remote, const Kart::Player& kart) {
 
 static void CalcWorldThenHands(g3d::ScnRoot* root) {
     root->CalcWorld();
+    BowserBattle::PlaceBones();
     if(!isAnyActive) return;
     const Racedata* data = Racedata::sInstance;
     Kart::Manager* karts = Kart::Manager::sInstance;

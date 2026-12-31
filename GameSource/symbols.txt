@@ -2585,3 +2585,14 @@ ClearAll__Q24Item15PlayerInventoryFv = 0x807bc9c0
 GetResMdl__Q23EGG8ScnMdlExFv = 0x80230fd4
 GetResNode__Q34nw4r3g3d6ResMdlCFPCc = 0x8004e2a0
 CalcWorld__Q34nw4r3g3d7ScnRootFv = 0x8006f9c0
+# Bowser Battle
+mkwroUpdateAllCameras = 0x805a1af0
+mkwroBattleClick = 0x8083b8d0
+mkwroBattleSelect = 0x8083b9ac
+mkwroBalloonCanEnd = 0x80539770
+mkwroFallingPiece = 0x80817de8
+mkwroSetMovieRect = 0x8063e5c4
+GetResMdl__13ModelDirectorFPCcRCQ34nw4r3g3d7ResFile = 0x8055ba44
+sInstance__9CourseMgr = 0x809c2f44
+IsColliding__9CourseMgrFRC4Vec3RC4Vec311KCLBitfieldP13CollisionInfoP13KCLTypeHolderUif = 0x8078f500
+SetBattleArenas__13SectionParamsF8CourseId = 0x805e38fc
